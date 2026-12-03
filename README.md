@@ -96,7 +96,7 @@ classDiagram
 
 | Protocole | Port | Chiffrement | Comportement Opérationnel dans AeroFTP |
 | :--- | :--- | :--- | :--- |
-| **FTP** | `21` | Aucun (Clair) | Mode de compatibilité ; double canal TCP (contrôle + données passives) ; idéal sur réseau local de confiance. |
+| **FTP** | `21` | sha256 | Mode de compatibilité ; double canal TCP (contrôle + données passives) ; idéal sur réseau local de confiance. |
 | **FTPS** | `21` / `990` | TLS 1.2 / 1.3 | Chiffre commandes et données ; réutilisation de session TLS pour accélérer les transferts de petits fichiers. |
 | **SFTP** | `22` | SSHv2 | Connexion TCP unique multiplexée et chiffrée ; traverse facilement les pare-feux ; accès aléatoire natif par offset. |
 
