@@ -107,3 +107,72 @@ classDiagram
 * **Résilience réseau :** Reprise au dernier octet validé sans perte de progression lors des micro-coupures Wi-Fi ou VPN.
 * **Sécurité par défaut :** Validation stricte des clés d'hôte et stockage zéro-clair des secrets dans le gestionnaire d'identifiants de l'OS.
 * **Performance prévisible :** Isolation complète entre le thread UI et les workers I/O.
+
+---
+
+## Installation
+
+Python 3.11 ou plus récent est requis.
+
+```bash
+git clone https://github.com/azimsoufiane/aeroftp.git
+cd aeroftp
+pip install -e ".[gui]"        # moteur + interface graphique
+# pip install -e .             # moteur + ligne de commande uniquement
+# pip install -e ".[gui,dev]"  # + outils de test
+```
+
+## Utilisation
+
+### Interface graphique
+
+```bash
+aeroftp            # ou : python -m aeroftp
+```
+
+* **Gestionnaire de sites** (`Ctrl+S`) : profils SFTP, FTPS explicite/implicite ou FTP. Les mots de passe sont stockés dans le trousseau du système (Trousseau macOS, Gestionnaire d'identifiants Windows, Secret Service sous Linux), jamais en clair.
+* **Connexion rapide** : protocole, hôte, port, utilisateur, mot de passe — ou une URL complète (`sftp://alice@exemple.fr/var/www`) dans le champ Hôte.
+* **Double panneau** : sélectionnez à gauche puis `→` pour téléverser ; sélectionnez à droite puis `←` (ou double-clic sur un fichier) pour télécharger. Clic droit pour créer, renommer ou supprimer.
+* **File de transferts** : progression, débit lissé (EMA), ETA, état ; pause/reprise, annulation, nouvelle tentative. Workers (2 à 8), politique de conflit et limite de bande passante se règlent sous les panneaux.
+* **Clés d'hôte SSH** : à la première connexion, l'empreinte SHA-256 est affichée et doit être approuvée. Une clé qui change bloque la connexion.
+
+### Ligne de commande
+
+```bash
+aeroftp sites add prod sftp://deploy@exemple.fr:22/var/www -p   # -p : demande et stocke le mot de passe
+aeroftp sites list
+aeroftp trust prod                                             # affiche et approuve la clé d'hôte
+aeroftp ls prod /var/www
+aeroftp get prod /var/www/backups ./sauvegardes -w 6 -l 5M     # 6 workers, 5 Mio/s max
+aeroftp put prod ./site /var/www -c skip                       # conflits : overwrite, skip, rename, newer
+```
+
+Une URL peut remplacer le nom de site (`aeroftp ls ftps://alice@exemple.fr/`). Un transfert interrompu (`Ctrl+C`, coupure réseau) reprend au dernier octet validé lorsqu'on relance la même commande.
+
+---
+
+## Structure du code
+
+| Couche | Modules |
+| :--- | :--- |
+| **1. Présentation & UI** | `ui/main_window.py`, `ui/site_manager.py`, `ui/models.py`, `cli.py` |
+| **2. Gestionnaire de Sessions** | `queue.py` (pool de workers, conflits, reprise), `session.py` (canal de navigation, cache), `checkpoint.py`, `backoff.py`, `ratelimit.py`, `telemetry.py` |
+| **3. Abstraction Protocolaire** | `protocols/base.py` (`ProtocolDriver`), `protocols/ftp.py` (FTP/FTPS), `protocols/sftp.py` (SFTP) |
+| **4. Transport & Stockage I/O** | `transport.py` (tampon circulaire, blocs 64–256 Kio, SHA-256) |
+
+Les fichiers en cours de transfert portent le suffixe `.aeropart` et ne sont renommés qu'une fois la taille (et l'empreinte, si le serveur la fournit) vérifiée. Configuration, sites, checkpoints et `known_hosts` d'AeroFTP sont dans `~/.config/aeroftp/` (Linux), `~/Library/Application Support/AeroFTP/` (macOS) ou `%APPDATA%\AeroFTP\` (Windows) ; la variable `AEROFTP_HOME` permet de changer ce dossier.
+
+## Tests
+
+```bash
+pip install -e ".[gui,dev]"
+QT_QPA_PLATFORM=offscreen pytest -q
+```
+
+Les tests d'intégration démarrent de vrais serveurs locaux FTP/FTPS (`pyftpdlib`) et SFTP (`asyncssh`), simulent des coupures réseau en plein transfert et vérifient la reprise, l'intégrité et la file.
+
+## Limites connues
+
+* FTP : seul le mode **passif** (`EPSV`/`PASV`) est pris en charge.
+* Vérification SHA-256 côté serveur : uniquement si le serveur propose `XSHA256` ou `HASH` (FTP), ou autorise la commande `sha256sum` (SFTP). Sinon, seule la taille finale est contrôlée ; l'empreinte locale est tout de même calculée.
+* FTPS implicite (port 990) est implémenté mais n'est pas couvert par les tests automatiques (le serveur de test ne le propose pas).

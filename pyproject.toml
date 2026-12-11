@@ -46,4 +46,4 @@ select = ["E", "F", "W", "I", "B", "UP", "ASYNC"]
 ignore = ["ASYNC230", "ASYNC240", "B008"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["ASYNC110", "E501"]
+"tests/*" = ["ASYNC109", "ASYNC110", "E501"]

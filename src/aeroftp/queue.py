@@ -222,6 +222,11 @@ class TransferQueue:
         self, remote: RemoteEntry | str, local_dir: str, driver: ProtocolDriver | None = None
     ) -> list[TransferTask]:
         """Ajoute un fichier ou un dossier distant (exploré en largeur)."""
+        if isinstance(remote, RemoteEntry) and not remote.is_dir:
+            # Entrée déjà connue (ex. sélection dans l'explorateur) : pas de connexion.
+            tasks = [self._dl_task(remote, os.path.join(local_dir, remote.name))]
+            await self._submit(tasks)
+            return tasks
         own = driver is None
         drv = driver or self._factory(self.profile)
         try:
