@@ -110,69 +110,139 @@ classDiagram
 
 ---
 
-## Installation
+## Implémentation web (HTML5 / CSS3 / PHP / MySQL)
 
-Python 3.11 ou plus récent est requis.
+AeroFTP est livré sous forme de **plateforme web** : chaque utilisateur dispose d'un espace de stockage sur le
+serveur (« Mon espace ») et d'un gestionnaire de sites FTP / FTPS / SFTP. L'explorateur à double panneau
+fonctionne au **glisser-déposer** :
 
-```bash
-git clone https://github.com/azimsoufiane/aeroftp.git
-cd aeroftp
-pip install -e ".[gui]"        # moteur + interface graphique
-# pip install -e .             # moteur + ligne de commande uniquement
-# pip install -e ".[gui,dev]"  # + outils de test
+| Geste | Effet |
+|---|---|
+| Fichiers ou dossiers de l'ordinateur → « Mon espace » (ou sur un dossier) | Envoi découpé en blocs de 1 Mio, reprenable |
+| Fichiers de l'ordinateur → panneau distant | Envoi dans « Mon espace », puis mise en file vers le serveur |
+| « Mon espace » → panneau distant | File `put` (espace → serveur), exécutée par le worker |
+| Panneau distant → « Mon espace » | File `get` (serveur → espace), exécutée par le worker |
+| Élément → dossier du même panneau (ou fil d'Ariane) | Déplacement |
+
+Raccourcis : clic, Ctrl/Cmd + clic, Maj + clic (sélection multiple), Ctrl + A, F2 (renommer), Suppr, Retour arrière
+(dossier parent), double-clic (ouvrir un dossier / transférer un fichier).
+
+### Correspondance avec l'architecture
+
+| Couche / classe UML | Implémentation |
+|---|---|
+| `InterfaceUI` | `public/index.php`, `app/Controllers/*`, `app/Views/*`, `public/assets/js/app.js`, `public/assets/css/app.css` |
+| `QueueManager` — `planifier()`, `checkpoint(offset)` | `app/Services/QueueManager.php` (`planifierGet`, `planifierPut`), table `transfers` (`bytes_acked`), `bin/worker.php` |
+| `TransferEngine` — `connecter()`, `streamerBlocs()` | `app/Services/TransferEngine.php`, `app/Services/Telemetry.php` (EMA α = 0,25), `app/Services/Backoff.php` |
+| `ProtocolDriver` — `get/put/rest(offset)` | `app/Drivers/ProtocolDriver.php`, `CurlDriver.php` |
+| `SFTPDriver` / `FTPSDriver` | `app/Drivers/SftpDriver.php` (+ `SshKeyScanner.php`), `app/Drivers/FtpsDriver.php` |
+| Persistance | `schema.sql` : `users`, `sites`, `files`, `transfers`, `activity_log` |
+
+```
+app/
+  Core/         App, Database (PDO), Router, Request/Response, Session, Csrf, Auth, PathGuard, Crypto, Validator, View
+  Models/       User, Site, FileEntry, Transfer, ActivityLog
+  Drivers/      ProtocolDriver, CurlDriver, FtpsDriver, SftpDriver, LocalDriver, ListingParser, SshKeyScanner
+  Services/     QueueManager, TransferEngine, UploadService, Workspace, ListingCache, Telemetry, Backoff
+  Controllers/  Auth, File, Remote, Transfer, Site, Activity, Admin
+  Views/        layout + pages (auth, files, transfers, sites, activity, admin)
+bin/worker.php  pool de workers de la file de transferts
+config/         config.example.php
+public/         racine web : index.php, .htaccess, assets/
+storage/        données utilisateurs, fichiers partiels, known_hosts (hors racine web)
+tests/run.php   tests unitaires sans dépendance
+schema.sql
 ```
 
-## Utilisation
+### Prérequis
 
-### Interface graphique
+- PHP **8.1+** avec les extensions `pdo_mysql`, `curl` (libcurl compilé avec SFTP / libssh ou libssh2), `sodium`,
+  `fileinfo`, `mbstring`, `openssl` ; `pcntl` recommandé pour le worker.
+- MySQL 8+ ou MariaDB 10.6+ (`SKIP LOCKED` est requis).
+- Apache (avec `mod_rewrite`) ou Nginx + PHP-FPM.
 
-```bash
-aeroftp            # ou : python -m aeroftp
-```
+Aucune bibliothèque externe ni framework CSS / JS n'est utilisé.
 
-* **Gestionnaire de sites** (`Ctrl+S`) : profils SFTP, FTPS explicite/implicite ou FTP. Les mots de passe sont stockés dans le trousseau du système (Trousseau macOS, Gestionnaire d'identifiants Windows, Secret Service sous Linux), jamais en clair.
-* **Connexion rapide** : protocole, hôte, port, utilisateur, mot de passe — ou une URL complète (`sftp://alice@exemple.fr/var/www`) dans le champ Hôte.
-* **Double panneau** : sélectionnez à gauche puis `→` pour téléverser ; sélectionnez à droite puis `←` (ou double-clic sur un fichier) pour télécharger. Clic droit pour créer, renommer ou supprimer.
-* **File de transferts** : progression, débit lissé (EMA), ETA, état ; pause/reprise, annulation, nouvelle tentative. Workers (2 à 8), politique de conflit et limite de bande passante se règlent sous les panneaux.
-* **Clés d'hôte SSH** : à la première connexion, l'empreinte SHA-256 est affichée et doit être approuvée. Une clé qui change bloque la connexion.
-
-### Ligne de commande
+### Installation
 
 ```bash
-aeroftp sites add prod sftp://deploy@exemple.fr:22/var/www -p   # -p : demande et stocke le mot de passe
-aeroftp sites list
-aeroftp trust prod                                             # affiche et approuve la clé d'hôte
-aeroftp ls prod /var/www
-aeroftp get prod /var/www/backups ./sauvegardes -w 6 -l 5M     # 6 workers, 5 Mio/s max
-aeroftp put prod ./site /var/www -c skip                       # conflits : overwrite, skip, rename, newer
+mysql -u root -p < schema.sql
 ```
-
-Une URL peut remplacer le nom de site (`aeroftp ls ftps://alice@exemple.fr/`). Un transfert interrompu (`Ctrl+C`, coupure réseau) reprend au dernier octet validé lorsqu'on relance la même commande.
-
----
-
-## Structure du code
-
-| Couche | Modules |
-| :--- | :--- |
-| **1. Présentation & UI** | `ui/main_window.py`, `ui/site_manager.py`, `ui/models.py`, `cli.py` |
-| **2. Gestionnaire de Sessions** | `queue.py` (pool de workers, conflits, reprise), `session.py` (canal de navigation, cache), `checkpoint.py`, `backoff.py`, `ratelimit.py`, `telemetry.py` |
-| **3. Abstraction Protocolaire** | `protocols/base.py` (`ProtocolDriver`), `protocols/ftp.py` (FTP/FTPS), `protocols/sftp.py` (SFTP) |
-| **4. Transport & Stockage I/O** | `transport.py` (tampon circulaire, blocs 64–256 Kio, SHA-256) |
-
-Les fichiers en cours de transfert portent le suffixe `.aeropart` et ne sont renommés qu'une fois la taille (et l'empreinte, si le serveur la fournit) vérifiée. Configuration, sites, checkpoints et `known_hosts` d'AeroFTP sont dans `~/.config/aeroftp/` (Linux), `~/Library/Application Support/AeroFTP/` (macOS) ou `%APPDATA%\AeroFTP\` (Windows) ; la variable `AEROFTP_HOME` permet de changer ce dossier.
-
-## Tests
 
 ```bash
-pip install -e ".[gui,dev]"
-QT_QPA_PLATFORM=offscreen pytest -q
+cp config/config.example.php config/config.php
 ```
 
-Les tests d'intégration démarrent de vrais serveurs locaux FTP/FTPS (`pyftpdlib`) et SFTP (`asyncssh`), simulent des coupures réseau en plein transfert et vérifient la reprise, l'intégrité et la file.
+Renseignez dans `config/config.php` l'accès à la base, puis donnez au serveur web les droits d'écriture sur
+`storage/` (et sur `config/` pour la création automatique de `secret.key`, ou créez-la vous-même). Configurez la
+**racine web sur `public/`** uniquement. Exemple Nginx :
 
-## Limites connues
+```nginx
+root /var/www/aeroftp/public;
+client_max_body_size 2m;            # blocs d'envoi de 1 Mio
+location / { try_files $uri /index.php?$query_string; }
+location ~ \.php$ { include fastcgi_params; fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name; fastcgi_pass unix:/run/php/php-fpm.sock; }
+```
 
-* FTP : seul le mode **passif** (`EPSV`/`PASV`) est pris en charge.
-* Vérification SHA-256 côté serveur : uniquement si le serveur propose `XSHA256` ou `HASH` (FTP), ou autorise la commande `sha256sum` (SFTP). Sinon, seule la taille finale est contrôlée ; l'empreinte locale est tout de même calculée.
-* FTPS implicite (port 990) est implémenté mais n'est pas couvert par les tests automatiques (le serveur de test ne le propose pas).
+Le **premier compte créé devient administrateur** (sans quota). Les comptes suivants sont des utilisateurs
+avec le quota par défaut (`uploads.default_quota`) ; l'administrateur peut modifier rôles, quotas et
+activation depuis « Administration ».
+
+En développement :
+
+```bash
+php -S 127.0.0.1:8080 -t public public/index.php
+```
+
+### Worker de transferts
+
+Les transferts entre « Mon espace » et les serveurs distants tournent en arrière-plan : on peut fermer la page.
+
+```bash
+php bin/worker.php --workers=4
+```
+
+Unité systemd type :
+
+```ini
+[Service]
+ExecStart=/usr/bin/php /var/www/aeroftp/bin/worker.php
+User=www-data
+Restart=always
+KillSignal=SIGTERM
+TimeoutStopSec=120
+```
+
+Sans systemd, `php bin/worker.php --once` en tâche cron (chaque minute) vide la file puis s'arrête.
+
+### Tests
+
+```bash
+php tests/run.php
+```
+
+### Sécurité
+
+- Requêtes préparées PDO uniquement (émulation désactivée) ; `password_hash` / `password_verify` avec rehash.
+- Session régénérée à la connexion, cookie `HttpOnly` + `SameSite=Lax` (+ `Secure` en HTTPS), expiration après
+  inactivité ; verrouillage après 5 échecs de connexion (15 min).
+- Jeton CSRF sur chaque requête POST (champ `_csrf` ou en-tête `X-CSRF-Token`).
+- En-têtes : CSP stricte (`script-src 'self'`, aucun script ni style en ligne), `X-Frame-Options: DENY`,
+  `nosniff`, `Referrer-Policy`.
+- Chemins : normalisation, refus de `..` côté espace, refus des caractères de contrôle (injection CR/LF dans les
+  commandes FTP), vérification `realpath` de confinement, liens symboliques refusés ; stockage hors racine web,
+  téléchargements forcés en pièce jointe ; noms dangereux refusés (`.htaccess`, `.user.ini`…).
+- Envois : taille maximale, quota, offset strictement contrôlé, verrou de fichier, SHA-256 calculé à la fin.
+- Mots de passe des sites chiffrés (libsodium `secretbox`), jamais renvoyés au navigateur.
+- SFTP : empreinte de clé d'hôte **SHA-256 affichée et approuvée explicitement** (TOFU), puis vérifiée à
+  chaque connexion ; un changement de clé bloque la connexion. FTPS : TLS 1.2 minimum, vérification du
+  certificat activée par défaut.
+- Isolation : chaque site, transfert et fichier est filtré par utilisateur ; journal d'audit `activity_log`.
+
+### Limites connues
+
+- Le SFTP passe par libcurl : la reprise utilise une plage d'octets (`Range`) pour contourner un défaut de
+  `RESUME_FROM` avec libssh ; les liens symboliques distants sont listés mais pas suivis.
+- Le FTPS implicite (port 990) est pris en charge mais n'a pas été testé contre un serveur réel.
+- La vérification d'intégrité distante utilise `XSHA256` / `HASH` lorsque le serveur FTP les propose ; sinon
+  seule la taille est contrôlée.
