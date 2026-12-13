@@ -105,7 +105,25 @@ function clean_label(string $s, int $max = 64): string
 {
     $s = preg_replace('/[\x00-\x1F\x7F]/u', '', $s) ?? '';
     $s = trim($s);
-    return mb_substr($s === '' ? 'PC' : $s, 0, $max);
+    return utf8_cut($s === '' ? 'PC' : $s, $max * 4);
+}
+
+/** Coupe une chaîne UTF-8 à $bytes octets maximum sans casser un caractère (PHP de base, sans mbstring). */
+function utf8_cut(string $s, int $bytes): string
+{
+    if (strlen($s) <= $bytes) {
+        return $s;
+    }
+    $s = substr($s, 0, $bytes);
+    while ($s !== '' && preg_match('//u', $s) !== 1) {
+        $s = substr($s, 0, -1);
+    }
+    return $s;
+}
+
+function is_digits(string $s): bool
+{
+    return preg_match('/^\d+$/', $s) === 1;
 }
 
 /** Nettoie un segment de chemin pour Windows, Linux et macOS. */
@@ -121,7 +139,7 @@ function clean_segment(string $seg): ?string
         $seg = '_' . $seg;
     }
     if (strlen($seg) > 240) {
-        $seg = mb_strcut($seg, 0, 240);
+        $seg = utf8_cut($seg, 240);
     }
     return $seg;
 }
@@ -129,7 +147,7 @@ function clean_segment(string $seg): ?string
 /** Chemin relatif sûr (segments nettoyés, jamais de « .. »). */
 function clean_relpath(string $path): ?string
 {
-    if (!mb_check_encoding($path, 'UTF-8') || strlen($path) > 4000) {
+    if (preg_match('//u', $path) !== 1 || strlen($path) > 4000) {
         return null;
     }
     $out = [];
@@ -226,7 +244,7 @@ function received_chunks(array $o, int $f): array
     }
     $set = [];
     foreach (explode("\n", trim($raw)) as $line) {
-        if ($line !== '' && ctype_digit($line)) {
+        if ($line !== '' && is_digits($line)) {
             $set[(int) $line] = true;
         }
     }

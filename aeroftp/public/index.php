@@ -162,7 +162,7 @@ if (str_starts_with($path, '/p/')) {
             }
             $f = q('f');
             $c = q('c');
-            if (!ctype_digit($f) || !ctype_digit($c) || !isset($o['items'][(int) $f]) || !empty($o['items'][(int) $f]['dir'])) {
+            if (!is_digits($f) || !is_digits($c) || !isset($o['items'][(int) $f]) || !empty($o['items'][(int) $f]['dir'])) {
                 fail('Bloc invalide.');
             }
             [$f, $c] = [(int) $f, (int) $c];
@@ -197,7 +197,7 @@ if (str_starts_with($path, '/p/')) {
         case 'POST /p/finish':
             $o = peer_offer();
             $f = q('f');
-            if (!ctype_digit($f) || !isset($o['items'][(int) $f])) {
+            if (!is_digits($f) || !isset($o['items'][(int) $f])) {
                 fail('Fichier invalide.');
             }
             $f = (int) $f;
