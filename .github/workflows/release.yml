@@ -1,0 +1,90 @@
+# Publie une version d'AeroFTP prête à l'emploi.
+#   - AeroFTP-windows-x64.zip : PHP pour Windows inclus (dézipper puis double-cliquer sur AeroFTP.bat)
+#   - AeroFTP-linux-macos.zip : nécessite php-cli installé (./aeroftp.sh)
+# Déclenchement : pousser un tag « v1.0.0 », ou Actions → Release → Run workflow.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Version à publier (ex. v1.0.0)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Vérifier le code
+        run: |
+          for f in aeroftp/src/*.php aeroftp/bin/*.php aeroftp/public/*.php; do php -l "$f"; done
+          node --check aeroftp/public/app.js
+
+      - name: Télécharger PHP pour Windows (version stable la plus récente, x64, NTS)
+        run: |
+          set -euo pipefail
+          curl -fsSL https://windows.php.net/downloads/releases/releases.json -o releases.json
+          read -r ZIP SHA < <(jq -r '
+            to_entries
+            | map(select(.key | test("^[0-9]+\\.[0-9]+$")))
+            | sort_by(.key | split(".") | map(tonumber))
+            | last | .value | to_entries
+            | map(select(.key | test("^nts-vs1[67]-x64$")))
+            | first | .value.zip | "\(.path) \(.sha256)"' releases.json)
+          echo "PHP : $ZIP"
+          curl -fsSL "https://windows.php.net/downloads/releases/$ZIP" -o php.zip
+          echo "$SHA  php.zip" | sha256sum -c -
+          echo "PHP_ZIP=$ZIP" >> "$GITHUB_ENV"
+
+      - name: Construire les archives
+        run: |
+          set -euo pipefail
+          for target in windows-x64 linux-macos; do
+            dir="dist/$target/AeroFTP"
+            mkdir -p "$dir"
+            git archive HEAD | tar -x -C "$dir"
+            rm -rf "$dir/.github" "$dir/.gitignore" "$dir/aeroftp/.gitignore"
+          done
+          rm dist/linux-macos/AeroFTP/AeroFTP.bat dist/linux-macos/AeroFTP/aeroftp/pare-feu-windows.bat
+          mkdir -p dist/windows-x64/AeroFTP/aeroftp/php
+          unzip -q php.zip -d dist/windows-x64/AeroFTP/aeroftp/php
+          test -f dist/windows-x64/AeroFTP/aeroftp/php/php.exe
+          (cd dist/windows-x64 && zip -qr9 ../AeroFTP-windows-x64.zip AeroFTP)
+          (cd dist/linux-macos && zip -qr9 ../AeroFTP-linux-macos.zip AeroFTP)
+          ls -lh dist/*.zip
+
+      - name: Publier la version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > notes.md <<NOTES
+          ## AeroFTP $TAG — envoi direct de PC à PC (câble RJ45 ou hotspot, hors ligne)
+
+          ### Windows
+          1. Téléchargez **AeroFTP-windows-x64.zip** et décompressez-le (clic droit → *Extraire tout*).
+          2. Une seule fois : double-clic sur \`aeroftp\\pare-feu-windows.bat\` et acceptez la demande administrateur.
+          3. Double-clic sur **\`AeroFTP.bat\`**. Si Windows affiche « Windows a protégé votre ordinateur » :
+             *Informations complémentaires → Exécuter quand même*.
+          4. Reliez les PC par un câble RJ45 (ou au même hotspot), puis glissez vos fichiers sur l'autre PC.
+
+          PHP est inclus (\`$PHP_ZIP\`, licence dans \`aeroftp/php/license.txt\`). Si Windows signale
+          \`VCRUNTIME140.dll\` manquant, installez « Microsoft Visual C++ Redistributable » (x64).
+
+          ### Linux / macOS
+          Installez \`php-cli\`, téléchargez **AeroFTP-linux-macos.zip**, décompressez, puis lancez \`./aeroftp.sh\`.
+          NOTES
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.zip --clobber
+          else
+            gh release create "$TAG" dist/*.zip --title "AeroFTP $TAG" --notes-file notes.md --target "$GITHUB_SHA"
+          fi
