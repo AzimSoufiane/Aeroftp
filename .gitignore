@@ -1,8 +1,1 @@
-/config/config.php
-/config/secret.key
-/storage/users/*
-/storage/parts/*
-/storage/logs/*
-!/storage/**/.gitkeep
-/vendor/
 .DS_Store

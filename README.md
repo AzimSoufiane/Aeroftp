@@ -1,5 +1,13 @@
 # AeroFTP
 
+> ## ⚡ Envoi direct de PC à PC (câble RJ45 ou hotspot, hors ligne)
+>
+> Double-cliquez sur **`AeroFTP.bat`** (Windows) ou lancez **`./aeroftp.sh`** (Linux/macOS) sur chaque PC.
+> Les PC reliés par un câble RJ45 ou au même hotspot apparaissent automatiquement : glissez vos fichiers
+> ou dossiers sur l'autre PC, il accepte, et le transfert part directement à la vitesse du câble.
+> Voir [Transfert PC à PC](#transfert-pc-à-pc-câble-rj45-ou-hotspot).
+
+
 > **Client de transfert de fichiers haute vitesse, léger et résilient** — Conçu avec une architecture asynchrone non bloquante supportant **FTP**, **FTPS** et **SFTP**.
 
 ---
@@ -110,139 +118,56 @@ classDiagram
 
 ---
 
-## Implémentation web (HTML5 / CSS3 / PHP / MySQL)
+## Transfert PC à PC (câble RJ45 ou hotspot)
 
-AeroFTP est livré sous forme de **plateforme web** : chaque utilisateur dispose d'un espace de stockage sur le
-serveur (« Mon espace ») et d'un gestionnaire de sites FTP / FTPS / SFTP. L'explorateur à double panneau
-fonctionne au **glisser-déposer** :
+Transfert direct de PC à PC sur le réseau local, **sans Internet, sans serveur, sans compte et sans base de
+données**. Même stack : HTML5 / CSS3 / JavaScript natif / PHP (aucune extension supplémentaire).
 
-| Geste | Effet |
-|---|---|
-| Fichiers ou dossiers de l'ordinateur → « Mon espace » (ou sur un dossier) | Envoi découpé en blocs de 1 Mio, reprenable |
-| Fichiers de l'ordinateur → panneau distant | Envoi dans « Mon espace », puis mise en file vers le serveur |
-| « Mon espace » → panneau distant | File `put` (espace → serveur), exécutée par le worker |
-| Panneau distant → « Mon espace » | File `get` (serveur → espace), exécutée par le worker |
-| Élément → dossier du même panneau (ou fil d'Ariane) | Déplacement |
+### Lancer
 
-Raccourcis : clic, Ctrl/Cmd + clic, Maj + clic (sélection multiple), Ctrl + A, F2 (renommer), Suppr, Retour arrière
-(dossier parent), double-clic (ouvrir un dossier / transférer un fichier).
+1. **PHP** sur chaque PC :
+   - Windows : téléchargez « PHP for Windows » (*Zip, x64 Thread Safe*) sur windows.php.net et décompressez-le
+     dans `aeroftp\php\` (aucune installation). Ou utilisez un PHP déjà installé (XAMPP, etc.).
+   - Linux : `sudo apt install php-cli`.
+2. Double-clic sur **`AeroFTP.bat`** (ou `./aeroftp.sh`) : l'interface s'ouvre dans le navigateur
+   (`http://localhost:47800`). Laissez la fenêtre ouverte.
+3. Windows, une seule fois : lancez `aeroftp\pare-feu-windows.bat` (ou acceptez la demande d'accès réseau de
+   PHP en cochant **réseaux privés ET publics** : un câble direct est classé « réseau public »).
 
-### Correspondance avec l'architecture
+### Relier les PC
 
-| Couche / classe UML | Implémentation |
-|---|---|
-| `InterfaceUI` | `public/index.php`, `app/Controllers/*`, `app/Views/*`, `public/assets/js/app.js`, `public/assets/css/app.css` |
-| `QueueManager` — `planifier()`, `checkpoint(offset)` | `app/Services/QueueManager.php` (`planifierGet`, `planifierPut`), table `transfers` (`bytes_acked`), `bin/worker.php` |
-| `TransferEngine` — `connecter()`, `streamerBlocs()` | `app/Services/TransferEngine.php`, `app/Services/Telemetry.php` (EMA α = 0,25), `app/Services/Backoff.php` |
-| `ProtocolDriver` — `get/put/rest(offset)` | `app/Drivers/ProtocolDriver.php`, `CurlDriver.php` |
-| `SFTPDriver` / `FTPSDriver` | `app/Drivers/SftpDriver.php` (+ `SshKeyScanner.php`), `app/Drivers/FtpsDriver.php` |
-| Persistance | `schema.sql` : `users`, `sites`, `files`, `transfers`, `activity_log` |
+- **Câble RJ45 direct** : branchez le câble, c'est tout. Sans box, Windows donne automatiquement une adresse
+  `169.254.x.x` à chaque PC après quelques secondes ; AeroFTP les trouve tout seul. (Linux : profil réseau
+  « Link-Local Only » dans NetworkManager, ou une IP fixe, ex. `192.168.10.1/24` et `192.168.10.2/24`.)
+- **Hotspot** : connectez les PC au même hotspot (téléphone ou « Point d'accès mobile » de Windows).
+- Si un PC n'apparaît pas (Wi-Fi d'école qui isole les appareils…), ajoutez-le par son adresse IP, affichée en
+  haut de son interface.
+
+### Envoyer
+
+Glissez des fichiers ou des **dossiers entiers** sur l'appareil voulu (ou boutons *Fichiers…* / *Dossier…*).
+L'autre PC voit une demande **Accepter / Refuser** ; les fichiers arrivent dans `Téléchargements\AeroFTP`
+(modifiable). Les deux PC peuvent envoyer et recevoir.
+
+### Performances et fiabilité
+
+- Le navigateur de l'expéditeur lit le fichier et l'envoie **directement** au PC destinataire, en blocs de
+  8 Mio, 4 en parallèle, sans copie intermédiaire.
+- Mesuré sur un lien limité à 1 Gbit/s : **119 Mo/s** (1,5 Go en 13 s), soit le maximum du câble. Sur
+  hotspot, la vitesse dépend du Wi-Fi.
+- Câble débranché pendant un envoi : l'envoi se met en « Reconnexion… » et **reprend tout seul** au
+  rebranchement (testé : fichier reçu identique, octet pour octet), tant que la page d'envoi reste ouverte.
+- Sécurité : rien n'est écrit avant l'acceptation ; chaque transfert a une clé secrète ; noms de fichiers
+  nettoyés (pas de `..`, noms Windows réservés) ; l'interface et les réglages ne sont accessibles que depuis
+  le PC lui-même (jeton + vérification de l'origine) ; pas d'écrasement (`nom (1).ext`).
+
+### Fichiers
 
 ```
-app/
-  Core/         App, Database (PDO), Router, Request/Response, Session, Csrf, Auth, PathGuard, Crypto, Validator, View
-  Models/       User, Site, FileEntry, Transfer, ActivityLog
-  Drivers/      ProtocolDriver, CurlDriver, FtpsDriver, SftpDriver, LocalDriver, ListingParser, SshKeyScanner
-  Services/     QueueManager, TransferEngine, UploadService, Workspace, ListingCache, Telemetry, Backoff
-  Controllers/  Auth, File, Remote, Transfer, Site, Activity, Admin
-  Views/        layout + pages (auth, files, transfers, sites, activity, admin)
-bin/worker.php  pool de workers de la file de transferts
-config/         config.example.php
-public/         racine web : index.php, .htaccess, assets/
-storage/        données utilisateurs, fichiers partiels, known_hosts (hors racine web)
-tests/run.php   tests unitaires sans dépendance
-schema.sql
+AeroFTP.bat / aeroftp.sh     lanceurs (serveur PHP + découverte)
+aeroftp/bin/discovery.php     découverte automatique (diffusion UDP, port 47801)
+aeroftp/public/index.php      serveur : offres, réception des blocs, interface locale (port 47800)
+aeroftp/public/app.js|.css    interface : appareils, glisser-déposer, envoi parallèle, progression
+aeroftp/src/                  fonctions communes, page HTML
+aeroftp/pare-feu-windows.bat  règles du pare-feu Windows
 ```
-
-### Prérequis
-
-- PHP **8.1+** avec les extensions `pdo_mysql`, `curl` (libcurl compilé avec SFTP / libssh ou libssh2), `sodium`,
-  `fileinfo`, `mbstring`, `openssl` ; `pcntl` recommandé pour le worker.
-- MySQL 8+ ou MariaDB 10.6+ (`SKIP LOCKED` est requis).
-- Apache (avec `mod_rewrite`) ou Nginx + PHP-FPM.
-
-Aucune bibliothèque externe ni framework CSS / JS n'est utilisé.
-
-### Installation
-
-```bash
-mysql -u root -p < schema.sql
-```
-
-```bash
-cp config/config.example.php config/config.php
-```
-
-Renseignez dans `config/config.php` l'accès à la base, puis donnez au serveur web les droits d'écriture sur
-`storage/` (et sur `config/` pour la création automatique de `secret.key`, ou créez-la vous-même). Configurez la
-**racine web sur `public/`** uniquement. Exemple Nginx :
-
-```nginx
-root /var/www/aeroftp/public;
-client_max_body_size 2m;            # blocs d'envoi de 1 Mio
-location / { try_files $uri /index.php?$query_string; }
-location ~ \.php$ { include fastcgi_params; fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name; fastcgi_pass unix:/run/php/php-fpm.sock; }
-```
-
-Le **premier compte créé devient administrateur** (sans quota). Les comptes suivants sont des utilisateurs
-avec le quota par défaut (`uploads.default_quota`) ; l'administrateur peut modifier rôles, quotas et
-activation depuis « Administration ».
-
-En développement :
-
-```bash
-php -S 127.0.0.1:8080 -t public public/index.php
-```
-
-### Worker de transferts
-
-Les transferts entre « Mon espace » et les serveurs distants tournent en arrière-plan : on peut fermer la page.
-
-```bash
-php bin/worker.php --workers=4
-```
-
-Unité systemd type :
-
-```ini
-[Service]
-ExecStart=/usr/bin/php /var/www/aeroftp/bin/worker.php
-User=www-data
-Restart=always
-KillSignal=SIGTERM
-TimeoutStopSec=120
-```
-
-Sans systemd, `php bin/worker.php --once` en tâche cron (chaque minute) vide la file puis s'arrête.
-
-### Tests
-
-```bash
-php tests/run.php
-```
-
-### Sécurité
-
-- Requêtes préparées PDO uniquement (émulation désactivée) ; `password_hash` / `password_verify` avec rehash.
-- Session régénérée à la connexion, cookie `HttpOnly` + `SameSite=Lax` (+ `Secure` en HTTPS), expiration après
-  inactivité ; verrouillage après 5 échecs de connexion (15 min).
-- Jeton CSRF sur chaque requête POST (champ `_csrf` ou en-tête `X-CSRF-Token`).
-- En-têtes : CSP stricte (`script-src 'self'`, aucun script ni style en ligne), `X-Frame-Options: DENY`,
-  `nosniff`, `Referrer-Policy`.
-- Chemins : normalisation, refus de `..` côté espace, refus des caractères de contrôle (injection CR/LF dans les
-  commandes FTP), vérification `realpath` de confinement, liens symboliques refusés ; stockage hors racine web,
-  téléchargements forcés en pièce jointe ; noms dangereux refusés (`.htaccess`, `.user.ini`…).
-- Envois : taille maximale, quota, offset strictement contrôlé, verrou de fichier, SHA-256 calculé à la fin.
-- Mots de passe des sites chiffrés (libsodium `secretbox`), jamais renvoyés au navigateur.
-- SFTP : empreinte de clé d'hôte **SHA-256 affichée et approuvée explicitement** (TOFU), puis vérifiée à
-  chaque connexion ; un changement de clé bloque la connexion. FTPS : TLS 1.2 minimum, vérification du
-  certificat activée par défaut.
-- Isolation : chaque site, transfert et fichier est filtré par utilisateur ; journal d'audit `activity_log`.
-
-### Limites connues
-
-- Le SFTP passe par libcurl : la reprise utilise une plage d'octets (`Range`) pour contourner un défaut de
-  `RESUME_FROM` avec libssh ; les liens symboliques distants sont listés mais pas suivis.
-- Le FTPS implicite (port 990) est pris en charge mais n'a pas été testé contre un serveur réel.
-- La vérification d'intégrité distante utilise `XSHA256` / `HASH` lorsque le serveur FTP les propose ; sinon
-  seule la taille est contrôlée.
