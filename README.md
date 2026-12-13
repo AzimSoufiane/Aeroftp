@@ -1,5 +1,13 @@
 # AeroFTP
 
+> ## ⚡ AeroDrop — envoi direct de PC à PC (câble RJ45 ou hotspot, hors ligne)
+>
+> Double-cliquez sur **`AeroDrop.bat`** (Windows) ou lancez **`./aerodrop.sh`** (Linux/macOS) sur chaque PC.
+> Les PC reliés par un câble RJ45 ou au même hotspot apparaissent automatiquement : glissez vos fichiers
+> ou dossiers sur l'autre PC, il accepte, et le transfert part directement à la vitesse du câble.
+> Voir [AeroDrop](#aerodrop--airdrop-entre-pc).
+
+
 > **Client de transfert de fichiers haute vitesse, léger et résilient** — Conçu avec une architecture asynchrone non bloquante supportant **FTP**, **FTPS** et **SFTP**.
 
 ---
@@ -246,3 +254,59 @@ php tests/run.php
 - Le FTPS implicite (port 990) est pris en charge mais n'a pas été testé contre un serveur réel.
 - La vérification d'intégrité distante utilise `XSHA256` / `HASH` lorsque le serveur FTP les propose ; sinon
   seule la taille est contrôlée.
+
+---
+
+## AeroDrop — « AirDrop » entre PC
+
+Transfert direct de PC à PC sur le réseau local, **sans Internet, sans serveur, sans compte et sans base de
+données**. Même stack : HTML5 / CSS3 / JavaScript natif / PHP (aucune extension supplémentaire).
+
+### Lancer
+
+1. **PHP** sur chaque PC :
+   - Windows : téléchargez « PHP for Windows » (*Zip, x64 Thread Safe*) sur windows.php.net et décompressez-le
+     dans `aerodrop\php\` (aucune installation). Ou utilisez un PHP déjà installé (XAMPP, etc.).
+   - Linux : `sudo apt install php-cli`.
+2. Double-clic sur **`AeroDrop.bat`** (ou `./aerodrop.sh`) : l'interface s'ouvre dans le navigateur
+   (`http://localhost:47800`). Laissez la fenêtre ouverte.
+3. Windows, une seule fois : lancez `aerodrop\pare-feu-windows.bat` (ou acceptez la demande d'accès réseau de
+   PHP en cochant **réseaux privés ET publics** : un câble direct est classé « réseau public »).
+
+### Relier les PC
+
+- **Câble RJ45 direct** : branchez le câble, c'est tout. Sans box, Windows donne automatiquement une adresse
+  `169.254.x.x` à chaque PC après quelques secondes ; AeroDrop les trouve tout seul. (Linux : profil réseau
+  « Link-Local Only » dans NetworkManager, ou une IP fixe, ex. `192.168.10.1/24` et `192.168.10.2/24`.)
+- **Hotspot** : connectez les PC au même hotspot (téléphone ou « Point d'accès mobile » de Windows).
+- Si un PC n'apparaît pas (Wi-Fi d'école qui isole les appareils…), ajoutez-le par son adresse IP, affichée en
+  haut de son interface.
+
+### Envoyer
+
+Glissez des fichiers ou des **dossiers entiers** sur l'appareil voulu (ou boutons *Fichiers…* / *Dossier…*).
+L'autre PC voit une demande **Accepter / Refuser** ; les fichiers arrivent dans `Téléchargements\AeroDrop`
+(modifiable). Les deux PC peuvent envoyer et recevoir.
+
+### Performances et fiabilité
+
+- Le navigateur de l'expéditeur lit le fichier et l'envoie **directement** au PC destinataire, en blocs de
+  8 Mio, 4 en parallèle, sans copie intermédiaire.
+- Mesuré sur un lien limité à 1 Gbit/s : **119 Mo/s** (1,5 Go en 13 s), soit le maximum du câble. Sur
+  hotspot, la vitesse dépend du Wi-Fi.
+- Câble débranché pendant un envoi : l'envoi se met en « Reconnexion… » et **reprend tout seul** au
+  rebranchement (testé : fichier reçu identique, octet pour octet), tant que la page d'envoi reste ouverte.
+- Sécurité : rien n'est écrit avant l'acceptation ; chaque transfert a une clé secrète ; noms de fichiers
+  nettoyés (pas de `..`, noms Windows réservés) ; l'interface et les réglages ne sont accessibles que depuis
+  le PC lui-même (jeton + vérification de l'origine) ; pas d'écrasement (`nom (1).ext`).
+
+### Fichiers
+
+```
+AeroDrop.bat / aerodrop.sh     lanceurs (serveur PHP + découverte)
+aerodrop/bin/discovery.php     découverte automatique (diffusion UDP, port 47801)
+aerodrop/public/index.php      serveur : offres, réception des blocs, interface locale (port 47800)
+aerodrop/public/app.js|.css    interface : appareils, glisser-déposer, envoi parallèle, progression
+aerodrop/src/                  fonctions communes, page HTML
+aerodrop/pare-feu-windows.bat  règles du pare-feu Windows
+```
