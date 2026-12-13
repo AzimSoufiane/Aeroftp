@@ -125,14 +125,19 @@ données**. Même stack : HTML5 / CSS3 / JavaScript natif / PHP (aucune extensio
 
 ### Lancer
 
-1. **PHP** sur chaque PC :
-   - Windows : téléchargez « PHP for Windows » (*Zip, x64 Thread Safe*) sur windows.php.net et décompressez-le
-     dans `aeroftp\php\` (aucune installation). Ou utilisez un PHP déjà installé (XAMPP, etc.).
+1. **Récupérer AeroFTP** sur chaque PC : sur GitHub, *Code → Download ZIP*, puis décompressez.
+2. **PHP** (une seule fois, aucune installation) :
+   - Windows : sur windows.php.net/download, prenez le **Zip « VS17 x64 Thread Safe »** de PHP 8.3 ou plus récent
+     et décompressez-le dans le dossier `aeroftp\php\` (on doit avoir `aeroftp\php\php.exe`). Un PHP déjà
+     installé (XAMPP…) marche aussi. Si Windows signale `VCRUNTIME140.dll` manquant, installez
+     « Microsoft Visual C++ Redistributable » (x64).
    - Linux : `sudo apt install php-cli`.
-2. Double-clic sur **`AeroFTP.bat`** (ou `./aeroftp.sh`) : l'interface s'ouvre dans le navigateur
-   (`http://localhost:47800`). Laissez la fenêtre ouverte.
-3. Windows, une seule fois : lancez `aeroftp\pare-feu-windows.bat` (ou acceptez la demande d'accès réseau de
-   PHP en cochant **réseaux privés ET publics** : un câble direct est classé « réseau public »).
+3. **Pare-feu Windows** (une seule fois) : double-clic sur `aeroftp\pare-feu-windows.bat` et acceptez la
+   demande administrateur. Sinon, à la première ouverture, cochez **réseaux privés ET publics** dans la fenêtre
+   du pare-feu : un câble direct est classé « réseau public ».
+4. **Lancer** : double-clic sur **`AeroFTP.bat`** (ou `./aeroftp.sh`). Si Windows affiche « Windows a protégé
+   votre ordinateur », cliquez *Informations complémentaires → Exécuter quand même*. L'interface s'ouvre dans le
+   navigateur (`http://localhost:47800`). Laissez la fenêtre noire ouverte pendant les transferts.
 
 ### Relier les PC
 
