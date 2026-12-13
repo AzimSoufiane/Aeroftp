@@ -1,5 +1,5 @@
 /*
- * AeroDrop — envoi direct de PC à PC sur le réseau local (câble RJ45 ou hotspot).
+ * AeroFTP — envoi direct de PC à PC sur le réseau local (câble RJ45 ou hotspot).
  *
  * Le navigateur de l'expéditeur lit les fichiers et les envoie DIRECTEMENT au PC destinataire
  * (aucun serveur intermédiaire, aucune copie locale) : blocs de 8 Mio envoyés en parallèle,
@@ -8,7 +8,7 @@
 (() => {
     'use strict';
 
-    const TOKEN = document.querySelector('meta[name="aerodrop-token"]').content;
+    const TOKEN = document.querySelector('meta[name="aeroftp-token"]').content;
     const CHUNK = 8 * 1024 * 1024;   // taille de bloc proposée
     const PARALLEL = 4;              // blocs en vol simultanément
     const GIVE_UP_MS = 10 * 60 * 1000; // abandon après 10 min sans aucun progrès (câble débranché)
@@ -17,7 +17,7 @@
 
     let me = null;
     let discovered = [];
-    let manual = JSON.parse(localStorage.getItem('aerodrop.manual') || '[]'); // [{ip, port, id?, name?, ok}]
+    let manual = JSON.parse(localStorage.getItem('aeroftp.manual') || '[]'); // [{ip, port, id?, name?, ok}]
     const outgoing = new Map(); // clé locale → Outgoing
     const incomingSeen = new Map(); // id offre → {received, t, rate}
     let offers = [];
@@ -103,7 +103,7 @@
 
     const local = (method, path, body) => request(path, {
         method,
-        headers: { 'X-AeroDrop-Token': TOKEN, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        headers: { 'X-AeroFTP-Token': TOKEN, ...(body ? { 'Content-Type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : undefined,
     });
 
@@ -350,7 +350,7 @@
                 Object.assign(m, { id: h.id, name: h.name, ok: true });
             } catch { m.ok = false; }
         }
-        localStorage.setItem('aerodrop.manual', JSON.stringify(manual.map(({ ip, port, id, name }) => ({ ip, port, id, name }))));
+        localStorage.setItem('aeroftp.manual', JSON.stringify(manual.map(({ ip, port, id, name }) => ({ ip, port, id, name }))));
         renderDevices();
     }
 
@@ -430,7 +430,7 @@
             toast(`${h.name} ajouté.`, 'success');
             checkManual();
         } catch {
-            toast(`Aucun AeroDrop sur ${peer.ip}:${peer.port}. Vérifiez le câble, l'IP et le pare-feu de l'autre PC.`, 'error', 8000);
+            toast(`Aucun AeroFTP sur ${peer.ip}:${peer.port}. Vérifiez le câble, l'IP et le pare-feu de l'autre PC.`, 'error', 8000);
         }
     });
 
@@ -448,7 +448,7 @@
             el('div', { class: 'actions' },
                 el('button', { class: 'btn btn-primary', text: 'Accepter', onclick: () => act('accept', o.id) }),
                 el('button', { class: 'btn btn-danger', text: 'Refuser', onclick: () => act('refuse', o.id) })))));
-        document.title = pending.length ? `(${pending.length}) AeroDrop` : 'AeroDrop';
+        document.title = pending.length ? `(${pending.length}) AeroFTP` : 'AeroFTP';
     }
 
     async function act(action, id) {
@@ -561,7 +561,7 @@
             render();
         } catch (e) {
             $('#radar').classList.add('off');
-            $('#radar').lastChild.textContent = ' AeroDrop arrêté ?';
+            $('#radar').lastChild.textContent = ' AeroFTP arrêté ?';
         }
         const busy = offers.some((o) => ['pending', 'accepted'].includes(o.status));
         timer = setTimeout(poll, document.hidden ? 3000 : busy ? 700 : 1500);

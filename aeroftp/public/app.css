@@ -1,4 +1,4 @@
-/* AeroDrop — interface « verre dépoli », sans framework. */
+/* AeroFTP — interface « verre dépoli », sans framework. */
 :root {
     --bg-1: #0b1020; --bg-2: #111a33;
     --glass: rgba(255, 255, 255, .07); --glass-strong: rgba(255, 255, 255, .12); --glass-border: rgba(255, 255, 255, .16);

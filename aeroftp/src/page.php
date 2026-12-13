@@ -4,8 +4,8 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="aerodrop-token" content="<?= htmlspecialchars($token, ENT_QUOTES) ?>">
-    <title>AeroDrop</title>
+    <meta name="aeroftp-token" content="<?= htmlspecialchars($token, ENT_QUOTES) ?>">
+    <title>AeroFTP</title>
     <link rel="stylesheet" href="/app.css">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 18 28 6l-8 22-4-9z' fill='%2338bdf8'/%3E%3C/svg%3E">
 </head>
@@ -15,7 +15,7 @@
 <header class="topbar glass">
     <div class="brand">
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 18 28 6l-8 22-4-9z"/></svg>
-        <span>AeroDrop</span>
+        <span>AeroFTP</span>
     </div>
     <div class="me">
         <div>
@@ -43,10 +43,10 @@
             <p class="big">Aucun autre appareil pour l'instant.</p>
             <ol>
                 <li>Reliez les deux PC avec un <strong>câble RJ45</strong>, ou connectez-les au même <strong>hotspot</strong>.</li>
-                <li>Lancez AeroDrop sur l'autre PC aussi.</li>
+                <li>Lancez AeroFTP sur l'autre PC aussi.</li>
                 <li>Windows : acceptez l'accès réseau de PHP (réseaux privés <em>et</em> publics), ou lancez <code>pare-feu-windows.bat</code>.</li>
             </ol>
-            <p class="muted small" id="discovery-warning" hidden>La découverte automatique ne fonctionne pas : relancez AeroDrop.</p>
+            <p class="muted small" id="discovery-warning" hidden>La découverte automatique ne fonctionne pas : relancez AeroFTP.</p>
         </div>
         <form class="add-ip" id="add-ip">
             <label class="muted small" for="ip-input">Pas détecté ? Ajoutez-le par son adresse IP :</label>

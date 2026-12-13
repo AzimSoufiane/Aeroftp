@@ -1,11 +1,11 @@
 <?php
 /**
- * AeroDrop — fonctions communes (serveur HTTP et découverte UDP).
+ * AeroFTP — fonctions communes (serveur HTTP et découverte UDP).
  * Aucune base de données, aucune extension PHP en dehors du cœur.
  */
 declare(strict_types=1);
 
-const AERODROP_VERSION = 1;
+const AEROFTP_VERSION = 1;
 const MIN_CHUNK = 1 << 20;   // 1 Mio
 const MAX_CHUNK = 32 << 20;  // 32 Mio
 const MAX_PENDING = 10;      // offres en attente simultanées
@@ -18,9 +18,9 @@ function cfg(): array
         $root = dirname(__DIR__);
         $cfg = [
             'root' => $root,
-            'port' => (int) (getenv('AERODROP_PORT') ?: 47800),
-            'udp' => (int) (getenv('AERODROP_UDP_PORT') ?: 47801),
-            'data' => rtrim(getenv('AERODROP_DATA') ?: $root . '/data', '/\\'),
+            'port' => (int) (getenv('AEROFTP_PORT') ?: 47800),
+            'udp' => (int) (getenv('AEROFTP_UDP_PORT') ?: 47801),
+            'data' => rtrim(getenv('AEROFTP_DATA') ?: $root . '/data', '/\\'),
         ];
         foreach (['', '/offers'] as $sub) {
             if (!is_dir($cfg['data'] . $sub)) {
@@ -56,7 +56,7 @@ function default_dir(): string
 {
     $home = getenv('USERPROFILE') ?: getenv('HOME') ?: sys_get_temp_dir();
     $dl = $home . DIRECTORY_SEPARATOR . 'Downloads';
-    return (is_dir($dl) ? $dl : $home) . DIRECTORY_SEPARATOR . 'AeroDrop';
+    return (is_dir($dl) ? $dl : $home) . DIRECTORY_SEPARATOR . 'AeroFTP';
 }
 
 /** Réglages persistants : identifiant, nom de l'appareil, dossier de réception. */
@@ -209,7 +209,7 @@ function with_offer(string $id, callable $fn)
 
 function parts_dir(array $o): string
 {
-    return $o['dir'] . DIRECTORY_SEPARATOR . '.aerodrop-parts' . DIRECTORY_SEPARATOR . $o['id'];
+    return $o['dir'] . DIRECTORY_SEPARATOR . '.aeroftp-parts' . DIRECTORY_SEPARATOR . $o['id'];
 }
 
 function chunk_count(int $size, int $chunk): int
@@ -271,7 +271,7 @@ function rrmdir(string $dir): void
 function cleanup_parts(array $o): void
 {
     rrmdir(parts_dir($o));
-    @rmdir($o['dir'] . DIRECTORY_SEPARATOR . '.aerodrop-parts'); // seulement s'il est vide
+    @rmdir($o['dir'] . DIRECTORY_SEPARATOR . '.aeroftp-parts'); // seulement s'il est vide
 }
 
 /** Adresses IPv4 de cet appareil et adresses de diffusion de chaque réseau. */

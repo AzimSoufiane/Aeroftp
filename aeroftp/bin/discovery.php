@@ -1,6 +1,6 @@
 <?php
 /**
- * AeroDrop — découverte automatique des appareils (UDP, réseau local).
+ * AeroFTP — découverte automatique des appareils (UDP, réseau local).
  *
  * Toutes les 2 secondes, annonce cet appareil sur l'adresse de diffusion de chaque réseau
  * (câble RJ45, hotspot, Wi-Fi) et écoute les annonces des autres. La liste est écrite dans
@@ -17,7 +17,7 @@ $cfg = cfg();
 $ctx = stream_context_create(['socket' => ['so_broadcast' => true, 'so_reuseport' => true]]);
 $sock = @stream_socket_server("udp://0.0.0.0:{$cfg['udp']}", $errno, $errstr, STREAM_SERVER_BIND, $ctx);
 if (!$sock) {
-    fwrite(STDERR, "AeroDrop : découverte impossible sur le port UDP {$cfg['udp']} ($errstr).\n");
+    fwrite(STDERR, "AeroFTP : découverte impossible sur le port UDP {$cfg['udp']} ($errstr).\n");
     exit(1);
 }
 
@@ -30,7 +30,7 @@ $lastSettings = time();
 
 $beacon = static function () use (&$settings, $cfg): string {
     return json_encode([
-        'app' => 'aerodrop', 'v' => AERODROP_VERSION, 'id' => $settings['id'],
+        'app' => 'aeroftp', 'v' => AEROFTP_VERSION, 'id' => $settings['id'],
         'name' => $settings['name'], 'port' => $cfg['port'], 'os' => PHP_OS_FAMILY,
     ], JSON_UNESCAPED_UNICODE);
 };
@@ -73,7 +73,7 @@ while (true) {
         continue;
     }
     $m = json_decode($data, true);
-    if (!is_array($m) || ($m['app'] ?? '') !== 'aerodrop' || !valid_id((string) ($m['id'] ?? ''))
+    if (!is_array($m) || ($m['app'] ?? '') !== 'aeroftp' || !valid_id((string) ($m['id'] ?? ''))
         || $m['id'] === $settings['id']) {
         continue;
     }

@@ -1,11 +1,11 @@
 # AeroFTP
 
-> ## ⚡ AeroDrop — envoi direct de PC à PC (câble RJ45 ou hotspot, hors ligne)
+> ## ⚡ Envoi direct de PC à PC (câble RJ45 ou hotspot, hors ligne)
 >
-> Double-cliquez sur **`AeroDrop.bat`** (Windows) ou lancez **`./aerodrop.sh`** (Linux/macOS) sur chaque PC.
+> Double-cliquez sur **`AeroFTP.bat`** (Windows) ou lancez **`./aeroftp.sh`** (Linux/macOS) sur chaque PC.
 > Les PC reliés par un câble RJ45 ou au même hotspot apparaissent automatiquement : glissez vos fichiers
 > ou dossiers sur l'autre PC, il accepte, et le transfert part directement à la vitesse du câble.
-> Voir [AeroDrop](#aerodrop--airdrop-entre-pc).
+> Voir [Transfert PC à PC](#transfert-pc-à-pc-câble-rj45-ou-hotspot).
 
 
 > **Client de transfert de fichiers haute vitesse, léger et résilient** — Conçu avec une architecture asynchrone non bloquante supportant **FTP**, **FTPS** et **SFTP**.
@@ -257,7 +257,7 @@ php tests/run.php
 
 ---
 
-## AeroDrop — « AirDrop » entre PC
+## Transfert PC à PC (câble RJ45 ou hotspot)
 
 Transfert direct de PC à PC sur le réseau local, **sans Internet, sans serveur, sans compte et sans base de
 données**. Même stack : HTML5 / CSS3 / JavaScript natif / PHP (aucune extension supplémentaire).
@@ -266,17 +266,17 @@ données**. Même stack : HTML5 / CSS3 / JavaScript natif / PHP (aucune extensio
 
 1. **PHP** sur chaque PC :
    - Windows : téléchargez « PHP for Windows » (*Zip, x64 Thread Safe*) sur windows.php.net et décompressez-le
-     dans `aerodrop\php\` (aucune installation). Ou utilisez un PHP déjà installé (XAMPP, etc.).
+     dans `aeroftp\php\` (aucune installation). Ou utilisez un PHP déjà installé (XAMPP, etc.).
    - Linux : `sudo apt install php-cli`.
-2. Double-clic sur **`AeroDrop.bat`** (ou `./aerodrop.sh`) : l'interface s'ouvre dans le navigateur
+2. Double-clic sur **`AeroFTP.bat`** (ou `./aeroftp.sh`) : l'interface s'ouvre dans le navigateur
    (`http://localhost:47800`). Laissez la fenêtre ouverte.
-3. Windows, une seule fois : lancez `aerodrop\pare-feu-windows.bat` (ou acceptez la demande d'accès réseau de
+3. Windows, une seule fois : lancez `aeroftp\pare-feu-windows.bat` (ou acceptez la demande d'accès réseau de
    PHP en cochant **réseaux privés ET publics** : un câble direct est classé « réseau public »).
 
 ### Relier les PC
 
 - **Câble RJ45 direct** : branchez le câble, c'est tout. Sans box, Windows donne automatiquement une adresse
-  `169.254.x.x` à chaque PC après quelques secondes ; AeroDrop les trouve tout seul. (Linux : profil réseau
+  `169.254.x.x` à chaque PC après quelques secondes ; AeroFTP les trouve tout seul. (Linux : profil réseau
   « Link-Local Only » dans NetworkManager, ou une IP fixe, ex. `192.168.10.1/24` et `192.168.10.2/24`.)
 - **Hotspot** : connectez les PC au même hotspot (téléphone ou « Point d'accès mobile » de Windows).
 - Si un PC n'apparaît pas (Wi-Fi d'école qui isole les appareils…), ajoutez-le par son adresse IP, affichée en
@@ -285,7 +285,7 @@ données**. Même stack : HTML5 / CSS3 / JavaScript natif / PHP (aucune extensio
 ### Envoyer
 
 Glissez des fichiers ou des **dossiers entiers** sur l'appareil voulu (ou boutons *Fichiers…* / *Dossier…*).
-L'autre PC voit une demande **Accepter / Refuser** ; les fichiers arrivent dans `Téléchargements\AeroDrop`
+L'autre PC voit une demande **Accepter / Refuser** ; les fichiers arrivent dans `Téléchargements\AeroFTP`
 (modifiable). Les deux PC peuvent envoyer et recevoir.
 
 ### Performances et fiabilité
@@ -303,10 +303,10 @@ L'autre PC voit une demande **Accepter / Refuser** ; les fichiers arrivent dans 
 ### Fichiers
 
 ```
-AeroDrop.bat / aerodrop.sh     lanceurs (serveur PHP + découverte)
-aerodrop/bin/discovery.php     découverte automatique (diffusion UDP, port 47801)
-aerodrop/public/index.php      serveur : offres, réception des blocs, interface locale (port 47800)
-aerodrop/public/app.js|.css    interface : appareils, glisser-déposer, envoi parallèle, progression
-aerodrop/src/                  fonctions communes, page HTML
-aerodrop/pare-feu-windows.bat  règles du pare-feu Windows
+AeroFTP.bat / aeroftp.sh     lanceurs (serveur PHP + découverte)
+aeroftp/bin/discovery.php     découverte automatique (diffusion UDP, port 47801)
+aeroftp/public/index.php      serveur : offres, réception des blocs, interface locale (port 47800)
+aeroftp/public/app.js|.css    interface : appareils, glisser-déposer, envoi parallèle, progression
+aeroftp/src/                  fonctions communes, page HTML
+aeroftp/pare-feu-windows.bat  règles du pare-feu Windows
 ```

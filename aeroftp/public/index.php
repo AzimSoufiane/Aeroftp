@@ -1,6 +1,6 @@
 <?php
 /**
- * AeroDrop — serveur local (php -S). Deux familles de routes :
+ * AeroFTP — serveur local (php -S). Deux familles de routes :
  *
  *  /api/*  interface locale (ce PC seulement, jeton obligatoire) : état, accepter, refuser, réglages.
  *  /p/*    routes « pair à pair » appelées par le navigateur d'un autre PC : offre, blocs, fin.
@@ -52,7 +52,7 @@ function is_loopback(): bool
 /** Interface locale : uniquement depuis ce PC, avec le jeton de la page. */
 function require_local(): void
 {
-    $token = $_SERVER['HTTP_X_AERODROP_TOKEN'] ?? '';
+    $token = $_SERVER['HTTP_X_AEROFTP_TOKEN'] ?? '';
     if (!is_loopback() || !hash_equals(local_token(), $token)) {
         fail('Accès réservé à l\'interface locale.', 403);
     }
@@ -89,7 +89,7 @@ if (str_starts_with($path, '/p/')) {
 
     switch ("$method $path") {
         case 'GET /p/hello':
-            out(['app' => 'aerodrop', 'v' => AERODROP_VERSION, 'id' => $s['id'], 'name' => $s['name'], 'port' => cfg()['port']]);
+            out(['app' => 'aeroftp', 'v' => AEROFTP_VERSION, 'id' => $s['id'], 'name' => $s['name'], 'port' => cfg()['port']]);
 
         case 'POST /p/offer':
             $in = body_json();
@@ -266,7 +266,7 @@ if (str_starts_with($path, '/p/')) {
 if ($path === '/' && $method === 'GET') {
     if (!is_loopback()) {
         header('Content-Type: text/plain; charset=utf-8');
-        echo "AeroDrop fonctionne sur cet appareil.\nOuvrez AeroDrop sur votre propre PC pour lui envoyer des fichiers.\n";
+        echo "AeroFTP fonctionne sur cet appareil.\nOuvrez AeroFTP sur votre propre PC pour lui envoyer des fichiers.\n";
         exit;
     }
     header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; connect-src *; img-src 'self' data:; frame-ancestors 'none'");
@@ -368,7 +368,7 @@ if (str_starts_with($path, '/api/')) {
                 $dir = rtrim(trim((string) $in['dir']), '/\\');
                 $abs = preg_match('#^(/|[A-Za-z]:[\\\\/]|\\\\\\\\)#', $dir) === 1;
                 if (!$abs || preg_match('/[\x00-\x1F]/', $dir)) {
-                    fail('Indiquez un chemin complet (ex. C:\\Users\\moi\\Downloads\\AeroDrop).');
+                    fail('Indiquez un chemin complet (ex. C:\\Users\\moi\\Downloads\\AeroFTP).');
                 }
                 if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
                     fail('Impossible de créer ce dossier.');
