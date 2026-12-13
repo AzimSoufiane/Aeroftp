@@ -22,7 +22,15 @@ jobs:
     env:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout ne gère pas les dépôts git au format SHA-256 : clone direct.
+      - name: Récupérer le code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.ref_name }}
+        run: |
+          git clone --depth 1 --branch "$REF" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" src
+          shopt -s dotglob && mv src/* . && rmdir src
+          git log --oneline -1
 
       - name: Vérifier le code
         run: |
