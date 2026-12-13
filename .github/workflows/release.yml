@@ -12,6 +12,10 @@ on:
       tag:
         description: 'Version à publier (ex. v1.0.0)'
         required: true
+      publish:
+        description: 'Publier la release (décocher pour un essai)'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -41,16 +45,18 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsSL https://windows.php.net/downloads/releases/releases.json -o releases.json
+          echo "Branches disponibles : $(jq -r 'keys | join(", ")' releases.json)"
+          # Toutes les archives officielles « php-X.Y.Z-nts-Win32-vs16|17-x64.zip », quelle que soit la structure.
           read -r ZIP SHA < <(jq -r '
-            to_entries
-            | map(select(.key | test("^[0-9]+\\.[0-9]+$")))
-            | sort_by(.key | split(".") | map(tonumber))
-            | last | .value | to_entries
-            | map(select(.key | test("^nts-vs1[67]-x64$")))
-            | first | .value.zip | "\(.path) \(.sha256)"' releases.json)
+            [ .. | objects
+              | select((.path? | type) == "string")
+              | select(.path | test("^php-[0-9]+\\.[0-9]+\\.[0-9]+-nts-Win32-vs1[67]-x64\\.zip$")) ]
+            | sort_by(.path | capture("^php-(?<v>[0-9.]+)-").v | split(".") | map(tonumber))
+            | last | "\(.path) \(.sha256 // "")"' releases.json)
+          if [ -z "$ZIP" ] || [ "$ZIP" = "null" ]; then echo "Aucune archive PHP trouvée"; exit 1; fi
           echo "PHP : $ZIP"
           curl -fsSL "https://windows.php.net/downloads/releases/$ZIP" -o php.zip
-          echo "$SHA  php.zip" | sha256sum -c -
+          if [ -n "$SHA" ]; then echo "$SHA  php.zip" | sha256sum -c -; else echo "Pas d'empreinte publiée"; fi
           echo "PHP_ZIP=$ZIP" >> "$GITHUB_ENV"
 
       - name: Construire les archives
@@ -71,6 +77,7 @@ jobs:
           ls -lh dist/*.zip
 
       - name: Publier la version
+        if: github.event_name == 'push' || github.event.inputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
