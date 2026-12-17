@@ -7,30 +7,37 @@
 > ou dossiers sur l'autre PC, il accepte, et le transfert part directement à la vitesse du câble.
 > Voir [Transfert PC à PC](#transfert-pc-à-pc-câble-rj45-ou-hotspot).
 
-
-> **Client de transfert de fichiers haute vitesse, léger et résilient** — Conçu avec une architecture asynchrone non bloquante supportant **FTP**, **FTPS** et **SFTP**.
+> **Transfert de fichiers pair à pair, hors ligne, haute vitesse et résilient** — l'idée d'AirDrop pour les PC
+> Windows, Linux et macOS, sur un câble RJ45 ou un hotspot, sans Internet, sans serveur central et sans compte.
 
 ---
 
 ## Présentation & Philosophie
 
-**AeroFTP** relie les espaces de travail locaux aux serveurs distants avec une empreinte mémoire minimale, une gestion d'état déterministe et une reprise réseau résiliente. Contrairement aux clients lourds reposant sur des démons persistants en arrière-plan, AeroFTP sépare strictement son interface graphique d'un moteur de transfert asynchrone capable de saturer la bande passante disponible.
+**AeroFTP** envoie des fichiers et des dossiers entiers d'un PC à un autre sur le même réseau local. Chaque PC
+exécute la même application : il peut envoyer et recevoir. Il n'y a ni serveur central, ni base de données, ni
+compte utilisateur : les PC se trouvent seuls et se parlent directement.
+
+> Malgré son nom, AeroFTP **n'utilise pas le protocole FTP**. Les fichiers passent par **HTTP** (port TCP 47800)
+> et les PC se découvrent par **diffusion UDP** (port 47801). Voir [Protocoles utilisés](#protocoles-utilisés).
 
 ### Objectifs clés
-* **Multi-protocoles sécurisés :** Support natif de **FTP**, **FTPS** (TLS 1.2/1.3 explicite & implicite) et **SFTP** (SSHv2).
-* **Concurrence non bloquante :** L'interface utilisateur reste fluide à 100 % pendant les opérations I/O réseau, disque et cryptographiques.
-* **Reprise déterministe :** Sauvegarde automatique des points de contrôle (*checkpoints*) pour reprendre instantanément les transferts interrompus.
+* **Hors ligne :** fonctionne sur un câble RJ45 direct (adresses automatiques `169.254.x.x`) ou un hotspot, sans Internet.
+* **Vitesse :** envoi en blocs de 8 Mio, 4 en parallèle, directement du navigateur de l'expéditeur au destinataire (119 Mo/s mesurés sur 1 Gbit/s).
+* **Reprise automatique :** après une coupure, seuls les blocs manquants sont renvoyés.
+* **Consentement :** rien n'est écrit chez le destinataire avant qu'il clique *Accepter*.
+* **Zéro installation :** PHP natif (sans extension) + HTML5 / CSS3 / JavaScript sans bibliothèque ; sous Windows, PHP est livré dans le ZIP de la release.
 
 ---
 
-## Architecture Système en 4 Couches
+## Architecture en 4 Couches
 
-| Couche | Responsabilités Principales |
-| :--- | :--- |
-| **1. Présentation & UI** | Explorateur double panneau (local/distant), suivi de file d'attente en temps réel, télémétrie de débit et gestionnaire de sites. |
-| **2. Gestionnaire de Sessions** | Planifie le pool de workers concurrents, gère les reconnexions (*exponential backoff*), limite la bande passante et gère les checkpoints. |
-| **3. Abstraction Protocolaire** | Interface unifiée traduisant les opérations abstraites (`LIST`, `GET`, `PUT`, `STAT`) vers des flux FTPS ou des canaux SFTP. |
-| **4. Transport & Stockage I/O** | Sockets asynchrones non bloquants, chiffrement TLS/SSH, tampons circulaires par blocs et vérification d'intégrité SHA-256. |
+| Couche | Fichiers | Responsabilités |
+| :--- | :--- | :--- |
+| **1. Interface (navigateur)** | `public/app.js`, `public/app.css`, `src/page.php` | Radar des appareils, glisser-déposer de fichiers et dossiers, demandes *Accepter / Refuser*, progression, vitesse et temps restant. |
+| **2. Moteur d'envoi (navigateur)** | `public/app.js` (classe `Outgoing`) | Découpe en blocs, 4 envois parallèles, délai adaptatif par bloc, renvoi avec *backoff* exponentiel, calcul du débit (EMA). |
+| **3. Serveur local (PHP)** | `public/index.php`, `src/lib.php` | Routes `/p/*` pour les autres PC (offre, blocs, fin, annulation) et `/api/*` pour l'interface locale ; écriture des blocs, vérification, nettoyage des noms. |
+| **4. Découverte & stockage** | `bin/discovery.php`, `data/` | Annonce UDP toutes les 2 s et écoute des autres PC (`peers.json`) ; offres en JSON avec verrous `flock` ; blocs dans `.aeroftp-parts/`. |
 
 ---
 
@@ -39,82 +46,86 @@
 ```mermaid
 classDiagram
     direction LR
-    class InterfaceUI {
-        +afficherDossier()
-        +ajouterFile()
+    class InterfaceNavigateur {
+        +glisserDeposer()
+        +accepter()
+        +refuser()
     }
-    class QueueManager {
-        +planifier()
-        +checkpoint(offset)
+    class Outgoing {
+        +run()
+        +upload()
+        +finish()
+        +cancel()
     }
-    class TransferEngine {
-        +connecter()
-        +streamerBlocs()
+    class ServeurPHP {
+        +offer()
+        +chunk(f, c)
+        +finish()
+        +cancel()
     }
-    class ProtocolDriver {
-        <<interface>>
-        +get()
-        +put()
-        +rest(offset)
+    class Decouverte {
+        +annoncer()
+        +ecouter()
     }
-    class SFTPDriver {
-        +Canal SSHv2 (Port 22)
-    }
-    class FTPSDriver {
-        +TLS + PASV (Port 21)
+    class Stockage {
+        peers.json
+        offres JSON
+        .aeroftp-parts/
     }
 
-    InterfaceUI --> QueueManager : 1. Requête
-    QueueManager --> TransferEngine : 2. Worker
-    TransferEngine --> ProtocolDriver : 3. Délègue
-    ProtocolDriver <|.. SFTPDriver : implements
-    ProtocolDriver <|.. FTPSDriver : implements
+    InterfaceNavigateur --> Outgoing : 1. Fichiers déposés
+    Outgoing --> ServeurPHP : 2. HTTP vers le PC distant
+    InterfaceNavigateur --> ServeurPHP : /api/* (local + jeton)
+    Decouverte --> Stockage : peers.json
+    ServeurPHP --> Stockage : blocs + offres
 ```
 
 ---
 
-## Cycle de Vie Opérationnel (Pipeline en 5 Étapes)
+## Cycle de Vie d'un Transfert (Pipeline en 5 Étapes)
 
-1. **Établissement de Connexion & Authentification**
-   * Chargement sécurisé des profils (`sftp://hote:22` ou `ftps://hote:21`) depuis le trousseau système chiffré.
-   * Validation des certificats X.509 (`AUTH TLS` + `PASV`/`EPSV`) ou des empreintes SSH (`known_hosts`, clés Ed25519/RSA).
-   * Détection automatique des extensions serveur via `FEAT` (`UTF8`, `MLSD`, `REST`).
+1. **Découverte**
+   * Chaque PC diffuse toutes les 2 s un message UDP (nom, identifiant, port) vers l'adresse de diffusion de chaque interface réseau et vers `255.255.255.255`.
+   * Les PC entendus sont rangés dans `data/peers.json` et oubliés après 30 s de silence. Un PC peut aussi être ajouté par son adresse IP.
 
-2. **Indexation & Mise en Cache**
-   * Listage asynchrone des répertoires avec normalisation des métadonnées (taille exacte, horodatage UTC, permissions POSIX).
-   * Mise en cache mémoire avec TTL configurable pour éliminer les requêtes redondantes.
+2. **Offre**
+   * Le navigateur de l'expéditeur envoie `POST /p/offer` au PC distant : noms relatifs (dossiers compris) et tailles.
+   * Le destinataire répond par un identifiant et une clé secrète propre à l'offre ; rien n'est encore écrit. L'offre expire après 120 s.
 
-3. **Planification de la File & Pool de Workers**
-   * Exploration récursive en largeur pour construire une file atomique de tâches.
-   * Exécution parallèle via un pool borné de $N$ workers ($N \in [2, 8]$), gardant un canal dédié à la navigation interactive.
-   * Politiques de résolution de conflits : *Écraser*, *Ignorer*, *Renommer* ou *Écraser si plus récent*.
+3. **Acceptation**
+   * L'interface du destinataire affiche *Accepter / Refuser*. À l'acceptation, l'espace disque libre est vérifié et un dossier temporaire `.aeroftp-parts/<id>/` est créé.
+   * L'expéditeur interroge `/p/status` jusqu'à lire « accepté ».
 
-4. **Streaming par Blocs & Reprise (*Checkpointing*)**
-   * Transfert par blocs mémoire de $64\text{ Kio}$ à $256\text{ Kio}$ via tampons circulaires pré-alloués (*ring buffers*).
-   * En cas de coupure réseau, enregistrement de l'offset exact $B_{\text{ack}}$, reconnexion automatique avec *backoff* exponentiel et reprise via `REST` (FTP) ou offset SFTP.
+4. **Envoi par blocs & reprise**
+   * Chaque fichier est découpé en blocs de 8 Mio, envoyés 4 à la fois vers `/p/chunk`. Le destinataire écrit chaque bloc à sa position et note son numéro : l'ordre d'arrivée n'importe pas.
+   * Chaque requête a un délai maximal calculé d'après le débit mesuré : un câble débranché est détecté au lieu de bloquer. Un bloc échoué est renvoyé avec une attente croissante ; abandon après 10 minutes sans progrès.
 
-5. **Vérification d'Intégrité & Télémétrie**
-   * Contrôle d'empreinte SHA-256 (`XSHA256`, `HASH` ou commande SSH) et validation stricte de la taille finale.
-   * Lissage du débit instantané $R(t)$ et de l'ETA par moyenne mobile exponentielle (EMA) toutes les $500\text{ ms}$ :
-     $$R_{\text{ema}}(t) = \alpha \cdot \frac{\Delta B}{\Delta t} + (1 - \alpha) \cdot R_{\text{ema}}(t - 1), \quad \alpha = 0.25$$
+5. **Finalisation & télémétrie**
+   * `/p/finish` vérifie que tous les blocs sont présents et que la taille est exacte, puis renomme le fichier sous un nom libre (`nom (1).ext`).
+   * Le débit est lissé par moyenne mobile exponentielle à chaque bloc reçu :
+     $$R_{\text{ema}} = \alpha \cdot \frac{\Delta B}{\Delta t} + (1 - \alpha) \cdot R_{\text{ema, préc.}}, \quad \alpha = 0.3$$
 
 ---
 
-## Comparatif des Protocoles Supportés
+## Protocoles Utilisés
 
-| Protocole | Port | Chiffrement | Comportement Opérationnel dans AeroFTP |
+| Protocole | Port | Chiffrement | Rôle dans AeroFTP |
 | :--- | :--- | :--- | :--- |
-| **FTP** | `21` | (None) | Mode de compatibilité ; double canal TCP (contrôle + données passives) ; idéal sur réseau local de confiance. |
-| **FTPS** | `21` / `990` | TLS 1.2 / 1.3 | Chiffre commandes et données ; réutilisation de session TLS pour accélérer les transferts de petits fichiers. |
-| **SFTP** | `22` | SSHv2 | Connexion TCP unique multiplexée et chiffrée ; traverse facilement les pare-feux ; accès aléatoire natif par offset. |
+| **UDP (diffusion)** | `47801` | Aucun | Découverte automatique des PC du réseau local, sans routeur ni DHCP. |
+| **HTTP** | `47800` | Aucun | Offre, acceptation, envoi des blocs et finalisation ; une seule connexion TCP par requête, un seul port à ouvrir dans le pare-feu. |
+
+**Pourquoi HTTP et pas FTP ?** Les navigateurs ne savent plus parler FTP, or l'interface et l'envoi tournent dans
+le navigateur. FTP suppose aussi un serveur avec des comptes et un second canal de données souvent bloqué par les
+pare-feux. HTTP permet l'envoi parallèle par blocs et la reprise bloc par bloc.
 
 ---
 
 ## Points Forts Techniques
 
-* **Résilience réseau :** Reprise au dernier octet validé sans perte de progression lors des micro-coupures Wi-Fi ou VPN.
-* **Sécurité par défaut :** Validation stricte des clés d'hôte et stockage zéro-clair des secrets dans le gestionnaire d'identifiants de l'OS.
-* **Performance prévisible :** Isolation complète entre le thread UI et les workers I/O.
+* **Résilience réseau :** reprise après coupure du câble ou du Wi-Fi, en renvoyant seulement les blocs manquants.
+* **Sécurité par défaut :** acceptation obligatoire, clé secrète par transfert, chemins nettoyés (pas de `..`, noms Windows réservés), interface locale protégée (adresse locale + jeton), CSP `script-src 'self'`, aucun écrasement.
+* **Performance :** pas de copie intermédiaire ni de base de données ; le débit atteint la limite du câble.
+* **Limite connue :** le trafic n'est pas chiffré ; prévu pour un câble direct ou un hotspot privé.
 
 ---
 
@@ -125,17 +136,15 @@ données**. Même stack : HTML5 / CSS3 / JavaScript natif / PHP (aucune extensio
 
 ### Lancer
 
-1. **Récupérer AeroFTP** sur chaque PC : sur GitHub, *Code → Download ZIP*, puis décompressez.
-2. **PHP** (une seule fois, aucune installation) :
-   - Windows : sur windows.php.net/download, prenez le **Zip « VS17 x64 Thread Safe »** de PHP 8.3 ou plus récent
-     et décompressez-le dans le dossier `aeroftp\php\` (on doit avoir `aeroftp\php\php.exe`). Un PHP déjà
-     installé (XAMPP…) marche aussi. Si Windows signale `VCRUNTIME140.dll` manquant, installez
-     « Microsoft Visual C++ Redistributable » (x64).
-   - Linux : `sudo apt install php-cli`.
-3. **Pare-feu Windows** (une seule fois) : double-clic sur `aeroftp\pare-feu-windows.bat` et acceptez la
+1. **Récupérer AeroFTP** sur chaque PC depuis la page
+   [Releases](https://github.com/AzimSoufiane/Aeroftp/releases/latest) :
+   - Windows : `AeroFTP-windows-x64.zip` (PHP inclus, rien à installer). Si Windows signale
+     `VCRUNTIME140.dll` manquant, installez « Microsoft Visual C++ Redistributable » (x64).
+   - Linux / macOS : `AeroFTP-linux-macos.zip`, avec PHP 8 installé (`sudo apt install php-cli`).
+2. **Pare-feu Windows** (une seule fois) : double-clic sur `aeroftp\pare-feu-windows.bat` et acceptez la
    demande administrateur. Sinon, à la première ouverture, cochez **réseaux privés ET publics** dans la fenêtre
    du pare-feu : un câble direct est classé « réseau public ».
-4. **Lancer** : double-clic sur **`AeroFTP.bat`** (ou `./aeroftp.sh`). Si Windows affiche « Windows a protégé
+3. **Lancer** : double-clic sur **`AeroFTP.bat`** (ou `./aeroftp.sh`). Si Windows affiche « Windows a protégé
    votre ordinateur », cliquez *Informations complémentaires → Exécuter quand même*. L'interface s'ouvre dans le
    navigateur (`http://localhost:47800`). Laissez la fenêtre noire ouverte pendant les transferts.
 
