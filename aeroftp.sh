@@ -9,7 +9,9 @@ export AEROFTP_PORT="${AEROFTP_PORT:-47800}"
 mkdir -p data
 "$PHP" bin/discovery.php &
 DISC=$!
-trap 'kill $DISC 2>/dev/null' EXIT INT TERM
+"$PHP" bin/ftp-worker.php & # client FTP / FTPS / SFTP ; affiche ce qui manque et s'arrête si PHP n'a pas les extensions
+FTP=$!
+trap 'kill $DISC $FTP 2>/dev/null' EXIT INT TERM
 echo
 echo "  AeroFTP est lancé. Laissez ce terminal ouvert (Ctrl+C pour arrêter)."
 echo "  Interface : http://localhost:$AEROFTP_PORT"
