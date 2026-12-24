@@ -261,6 +261,9 @@ test('serveur FTP muet : PC à PC répond toujours aussitôt', function () use (
 test('service tué : l\'interface le sait', function () use ($service, $api, $attend) {
     posix_kill(proc_get_status($service)['pid'], 9);
     $attend(fn() => !$api('GET', 'state')[1]['running'], 'arrêt vu', 5);
+    // Ses workers s'arrêtent d'eux-mêmes ; attendre leur fin évite qu'ils recréent le dossier de test effacé.
+    $attend(fn() => !array_filter(glob("$GLOBALS[d]/data/ftp/workers/w*.verrou"), fn($f) => flock(fopen($f, 'r'), LOCK_SH | LOCK_NB) === false), 'arrêt des workers', 10);
+    usleep(300_000);
 });
 test('aucun mot de passe dans les réponses, les fichiers ni les journaux ; aucune erreur PHP', function () use ($d) {
     $brut = MOT_DE_PASSE;
