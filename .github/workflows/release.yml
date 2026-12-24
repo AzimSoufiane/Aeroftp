@@ -20,11 +20,12 @@ on:
 permissions:
   contents: write
 
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
 jobs:
-  release:
+  construire:
     runs-on: ubuntu-latest
-    env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
       # actions/checkout ne gère pas les dépôts git au format SHA-256 : clone direct.
       - name: Récupérer le code
@@ -38,8 +39,15 @@ jobs:
 
       - name: Vérifier le code
         run: |
-          for f in aeroftp/src/*.php aeroftp/bin/*.php aeroftp/public/*.php; do php -l "$f"; done
+          for f in $(git ls-files '*.php'); do php -l "$f"; done
           node --check aeroftp/public/app.js
+          node --check aeroftp/public/ftp.js
+
+      - name: Tester (serveurs FTP, FTPS et SFTP locaux)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends proftpd-core proftpd-mod-crypto openssh-client
+          sudo php tests/run.php
 
       - name: Télécharger PHP pour Windows (version stable la plus récente, x64, NTS)
         run: |
@@ -66,24 +74,76 @@ jobs:
             dir="dist/$target/AeroFTP"
             mkdir -p "$dir"
             git archive HEAD | tar -x -C "$dir"
-            rm -rf "$dir/.github" "$dir/.gitignore" "$dir/aeroftp/.gitignore"
+            rm -rf "$dir/.github" "$dir/.gitignore" "$dir/aeroftp/.gitignore" "$dir/tests"
           done
           rm dist/linux-macos/AeroFTP/AeroFTP.bat dist/linux-macos/AeroFTP/aeroftp/pare-feu-windows.bat
           mkdir -p dist/windows-x64/AeroFTP/aeroftp/php
           unzip -q php.zip -d dist/windows-x64/AeroFTP/aeroftp/php
-          test -f dist/windows-x64/AeroFTP/aeroftp/php/php.exe
+          # Tout ce que charge AeroFTP.bat pour le client FTP doit être dans l'archive.
+          for f in php.exe libssh2.dll libsodium.dll ext/php_curl.dll ext/php_openssl.dll ext/php_sodium.dll; do
+            test -f "dist/windows-x64/AeroFTP/aeroftp/php/$f" || { echo "Absent du PHP pour Windows : $f"; exit 1; }
+          done
           (cd dist/windows-x64 && zip -qr9 ../AeroFTP-windows-x64.zip AeroFTP)
           (cd dist/linux-macos && zip -qr9 ../AeroFTP-linux-macos.zip AeroFTP)
           ls -lh dist/*.zip
+          echo "$PHP_ZIP" > dist/php.txt
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archives
+          path: |
+            dist/*.zip
+            dist/php.txt
+
+  # L'archive telle qu'elle sera téléchargée, lancée sur un vrai Windows : rien n'est publié si elle échoue.
+  essai-windows:
+    needs: construire
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: archives
+      - name: Lancer AeroFTP.bat et interroger l'interface
+        shell: pwsh
+        run: |
+          Expand-Archive AeroFTP-windows-x64.zip "essai é"
+          $app = Resolve-Path "essai é/AeroFTP"
+          $env:AEROFTP_NO_BROWSER = '1'
+          Start-Process cmd -ArgumentList '/c', 'AeroFTP.bat' -WorkingDirectory $app
+          $etat = $null
+          foreach ($i in 1..40) {
+            Start-Sleep 1
+            try {
+              $page = (Invoke-WebRequest http://localhost:47800/ -UseBasicParsing).Content
+              $jeton = [regex]::Match($page, 'aeroftp-token" content="([0-9a-f]{64})"').Groups[1].Value
+              $etat = Invoke-RestMethod http://localhost:47800/api/ftp/state -Headers @{ 'X-AeroFTP-Token' = $jeton }
+              if ($etat.running) { break }
+            } catch { Write-Host "Attente : $_" }
+          }
+          $etat | ConvertTo-Json -Depth 4
+          Get-ChildItem "$app/aeroftp/data" -Recurse -Include *.log | ForEach-Object { Write-Host "== $_"; Get-Content $_ }
+          if (-not $etat.available) { throw "Client FTP indisponible : $($etat.missing)" }
+          if (-not $etat.running) { throw 'Le service de transfert ne tourne pas.' }
+
+  publier:
+    needs: [construire, essai-windows]
+    if: github.event_name == 'push' || github.event.inputs.publish == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: archives
+          path: dist
       - name: Publier la version
-        if: github.event_name == 'push' || github.event.inputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          PHP_ZIP=$(cat dist/php.txt)
           cat > notes.md <<NOTES
-          ## AeroFTP $TAG — envoi direct de PC à PC (câble RJ45 ou hotspot, hors ligne)
+          ## AeroFTP $TAG — envoi direct de PC à PC (câble RJ45 ou hotspot, hors ligne) et client FTP / FTPS / SFTP
 
           ### Windows
           1. Téléchargez **AeroFTP-windows-x64.zip** et décompressez-le (clic droit → *Extraire tout*).
@@ -91,12 +151,13 @@ jobs:
           3. Double-clic sur **\`AeroFTP.bat\`**. Si Windows affiche « Windows a protégé votre ordinateur » :
              *Informations complémentaires → Exécuter quand même*.
           4. Reliez les PC par un câble RJ45 (ou au même hotspot), puis glissez vos fichiers sur l'autre PC.
+          5. Pour un serveur FTP, FTPS ou SFTP : onglet **Serveur FTP / SFTP**.
 
           PHP est inclus (\`$PHP_ZIP\`, licence dans \`aeroftp/php/license.txt\`). Si Windows signale
           \`VCRUNTIME140.dll\` manquant, installez « Microsoft Visual C++ Redistributable » (x64).
 
           ### Linux / macOS
-          Installez \`php-cli\`, téléchargez **AeroFTP-linux-macos.zip**, décompressez, puis lancez \`./aeroftp.sh\`.
+          Installez PHP 8.1 ou plus récent (\`sudo apt install php-cli php-curl\` ; \`brew install php\`), téléchargez **AeroFTP-linux-macos.zip**, décompressez, puis lancez \`./aeroftp.sh\`.
           NOTES
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/*.zip --clobber
