@@ -23,6 +23,23 @@ final class SFTPDriver extends CurlDriver
         return $this->session = ['home' => $this->entryPath(), 'features' => []];
     }
 
+    /**
+     * Clé d'un autre type que celle approuvée : selon la bibliothèque SSH de curl, la négociation échoue sans
+     * dire pourquoi. On relit donc la clé du serveur pour distinguer ce cas d'une simple coupure.
+     */
+    protected function translate(int $errno, string $error): DriverException
+    {
+        if ($errno === 2) {
+            try {
+                $now = SshKeyScanner::scan($this->site['host'], $this->site['port'], 10, $this->site['host_key'])['key'];
+                $errno = $now === $this->site['host_key'] ? 2 : 60;
+            } catch (DriverException) {
+                // serveur injoignable : l'erreur d'origine reste la bonne
+            }
+        }
+        return parent::translate($errno, $error);
+    }
+
     protected function homeUrl(): string
     {
         return 'sftp://' . $this->hostPort() . '/~/';

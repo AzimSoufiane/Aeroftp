@@ -22,10 +22,22 @@ final class SshKeyScanner
     /** @var resource */
     private $sock;
 
-    /** @return array{key:string, fingerprint:string} key = « type base64 », comme dans known_hosts */
-    public static function scan(string $host, int $port, int $timeout = 10): array
+    /** @var string[] types de clé demandés, par ordre de préférence */
+    private array $hostKeys = self::HOSTKEY;
+
+    /**
+     * @param ?string $known clé déjà approuvée : son type est demandé en premier, un serveur pouvant en avoir plusieurs
+     * @return array{key:string, fingerprint:string} key = « type base64 », comme dans known_hosts
+     */
+    public static function scan(string $host, int $port, int $timeout = 10, ?string $known = null): array
     {
-        return (new self())->run($host, $port, $timeout);
+        $s = new self();
+        if ($known !== null) {
+            $type = explode(' ', $known)[0];
+            $first = $type === 'ssh-rsa' ? ['rsa-sha2-512', 'rsa-sha2-256', 'ssh-rsa'] : [$type];
+            $s->hostKeys = array_values(array_unique(array_merge($first, self::HOSTKEY)));
+        }
+        return $s->run($host, $port, $timeout);
     }
 
     private function run(string $host, int $port, int $timeout): array
@@ -38,7 +50,7 @@ final class SshKeyScanner
         $this->sock = $sock;
         stream_set_timeout($sock, $timeout);
         try {
-            fwrite($sock, "SSH-2.0-AeroFTP_keyscan\r\n");
+            @fwrite($sock, "SSH-2.0-AeroFTP_keyscan\r\n");
             $this->readVersion();
             $this->sendPacket($this->kexInit());
             $serverKex = $this->readPacket();
@@ -103,7 +115,7 @@ final class SshKeyScanner
     private function kexInit(): string
     {
         $lists = [
-            implode(',', self::KEX), implode(',', self::HOSTKEY),
+            implode(',', self::KEX), implode(',', $this->hostKeys),
             'aes128-ctr,aes256-ctr,aes128-gcm@openssh.com,chacha20-poly1305@openssh.com',
             'aes128-ctr,aes256-ctr,aes128-gcm@openssh.com,chacha20-poly1305@openssh.com',
             'hmac-sha2-256,hmac-sha2-512', 'hmac-sha2-256,hmac-sha2-512', 'none', 'none', '', '',
@@ -149,7 +161,7 @@ final class SshKeyScanner
         if ($pad < 4) {
             $pad += 8;
         }
-        fwrite($this->sock, pack('NC', strlen($payload) + $pad + 1, $pad) . $payload . random_bytes($pad));
+        @fwrite($this->sock, pack('NC', strlen($payload) + $pad + 1, $pad) . $payload . random_bytes($pad));
     }
 
     private function readPacket(): string

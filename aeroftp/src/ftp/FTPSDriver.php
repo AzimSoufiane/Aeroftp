@@ -64,11 +64,17 @@ final class FTPSDriver extends CurlDriver
         try {
             $hello();
         } catch (DriverException $e) {
-            if ($e->kind() !== DriverException::TLS || $this->tls13 || !preg_match('/protocol version|unsupported protocol/i', $e->getMessage())) {
+            // Le texte de l'erreur varie selon curl et OpenSSL : seul un second essai dit si le serveur exige TLS 1.3.
+            if ($e->kind() !== DriverException::TLS || $this->tls13 || curl_errno($this->ch) !== 35) {
                 throw $e;
             }
             $this->tls13 = true;
-            $hello();
+            try {
+                $hello();
+            } catch (DriverException $second) {
+                $this->tls13 = false;
+                throw $second->transient() ? $second : $e;
+            }
         }
         $this->feat = [];
         foreach ($this->serverLines as $l) {

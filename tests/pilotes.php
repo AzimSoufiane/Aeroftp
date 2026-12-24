@@ -279,6 +279,14 @@ test('clé changée : blocage', function () use ($ports, $definitive) {
         $definitive(DriverException::HOST_KEY, $s, '/a changé/');
     }
 });
+test('serveur à plusieurs clés : celle du type approuvé reste acceptée', function () use ($ports) {
+    $rsa = SshKeyScanner::scan('localhost', $ports['sftp_rsa'])['key'];
+    egal(true, str_starts_with(SshKeyScanner::scan('localhost', $ports['sftp_deux'])['key'], 'ssh-ed25519 '));
+    egal($rsa, SshKeyScanner::scan('localhost', $ports['sftp_deux'], 10, $rsa)['key']);
+    $s = site('sftp', $ports['sftp']);
+    [$s['port'], $s['host_key']] = [$ports['sftp_deux'], $rsa];
+    egal(true, is_array(DriverFactory::forSite($s)->list('/')));
+});
 test('clé changée : aucune authentification tentée (journal du serveur)', function () use ($d) {
     $motif = '/' . COMPTE . '|auth/i';
     egal(1, preg_match($motif, file_get_contents("$d/sftp-cle1.log")), 'le journal montre bien les connexions normales');

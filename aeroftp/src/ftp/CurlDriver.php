@@ -225,6 +225,7 @@ abstract class CurlDriver implements ProtocolDriver
             CURLOPT_PROTOCOLS => match ($this->scheme()) {
                 'sftp' => CURLPROTO_SFTP, 'ftps' => CURLPROTO_FTPS, default => CURLPROTO_FTP,
             },
+            CURLOPT_IPRESOLVE => self::ipv6() ? CURL_IPRESOLVE_WHATEVER : CURL_IPRESOLVE_V4,
             CURLOPT_PROXY => '', // jamais de proxy hérité de l'environnement
             CURLOPT_USERNAME => $this->site['username'],
             CURLOPT_PASSWORD => $this->password,
@@ -259,6 +260,13 @@ abstract class CurlDriver implements ProtocolDriver
             throw $e->transient() ? $this->drop($e) : $e;
         }
         return is_string($body) ? $body : '';
+    }
+
+    /** Ce PC a-t-il IPv6 ? Sinon, curl garde « IPv6 non pris en charge » pour toute erreur et masque la vraie. */
+    private static function ipv6(): bool
+    {
+        static $ok = null;
+        return $ok ??= @stream_socket_client('udp://[::1]:9', $no, $err, 1) !== false; // n'envoie rien
     }
 
     /** Abandonne la connexion : la prochaine opération en ouvrira une neuve. */
