@@ -224,6 +224,18 @@ $definitive = function (string $genre, array $site, string $motif): void {
 foreach (['ftp', 'ftps', 'ftps_implicit', 'sftp'] as $proto) {
     test("mot de passe faux ($proto)", fn() => $definitive(DriverException::AUTH, site($proto, $ports[$proto], ['password' => 'faux']), '/mot de passe refusé/'));
 }
+test('fichier interdit de lecture : erreur claire et définitive, session toujours utilisable (4 protocoles)', function () use ($ports, $essai) {
+    file_put_contents("$essai[racine]/interdit", 'x'); // à root, illisible pour le compte de test
+    chmod("$essai[racine]/interdit", 0600);
+    foreach (['ftp', 'ftps', 'ftps_implicit', 'sftp'] as $proto) {
+        $p = DriverFactory::forSite(site($proto, $ports[$proto]));
+        egal(1, $p->stat('/interdit')['size'], $proto);
+        $e = genre(DriverException::REMOTE, fn() => $p->get('/interdit', flux()));
+        egal([false, 1], [$e->transient(), preg_match('/refusé/', $e->getMessage())], $e->getMessage());
+        egal(true, is_array($p->list('/')), $proto);
+    }
+    unlink("$essai[racine]/interdit");
+});
 test('certificat autosigné', fn() => $definitive(DriverException::TLS, site('ftps', $ports['tls_autosigne']), '/Certificat du serveur refusé/'));
 test('certificat pour un autre nom', fn() => $definitive(DriverException::TLS, site('ftps', $ports['tls_autre_nom']), '/Certificat du serveur refusé/'));
 test('vérification désactivée explicitement : connexion acceptée', fn() => DriverFactory::forSite(site('ftps', $ports['tls_autosigne'], ['verify_tls' => false]))->connect());

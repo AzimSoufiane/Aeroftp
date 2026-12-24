@@ -89,9 +89,15 @@ final class SFTPDriver extends CurlDriver
         $e = parent::stat($path);
         if ($e !== null && !$e['is_dir'] && !$e['is_link']) {
             // Le listing n'a qu'une date à la minute, au fuseau du serveur : lecture de la date exacte.
-            $this->request($this->url($e['path']), [CURLOPT_NOBODY => true, CURLOPT_FILETIME => true]);
-            $t = curl_getinfo($this->ch, CURLINFO_FILETIME);
-            $e['mtime'] = $t > 0 ? $t : $e['mtime'];
+            try {
+                $this->request($this->url($e['path']), [CURLOPT_NOBODY => true, CURLOPT_FILETIME => true]);
+                $t = curl_getinfo($this->ch, CURLINFO_FILETIME);
+                $e['mtime'] = $t > 0 ? $t : $e['mtime'];
+            } catch (DriverException $x) {
+                if ($x->transient()) {
+                    throw $x;
+                } // fichier illisible pour ce compte : il existe quand même
+            }
         }
         return $e;
     }

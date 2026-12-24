@@ -257,7 +257,7 @@ abstract class CurlDriver implements ProtocolDriver
         $errno = curl_errno($this->ch);
         if ($errno !== 0) {
             $e = $this->translate($errno, curl_error($this->ch));
-            throw $e->transient() ? $this->drop($e) : $e;
+            throw $e->transient() || $errno === 13 ? $this->drop($e) : $e; // 13 : dialogue peut-être décalé
         }
         return is_string($body) ? $body : '';
     }
@@ -314,6 +314,9 @@ abstract class CurlDriver implements ProtocolDriver
                     : ($errno === 60 ? "Certificat du serveur refusé : $detail" : "Échec de la connexion TLS : $detail"), DriverException::TLS);
             case in_array($errno, [31, 33, 36], true): // REST ou plage refusés
                 return $new("Le serveur ne sait pas reprendre à cet endroit. $detail", DriverException::NO_RESUME);
+            // Droits insuffisants : inutile de réessayer. En FTPS, curl l'annonce comme une réponse PASV invalide (13).
+            case in_array($errno, [9, 13, 18, 19, 21, 25, 78], true) && preg_match('/^55[03].*(permission|denied|not permitted|refus)/i', $reply) === 1:
+                return $new("Accès refusé par le serveur : $reply", DriverException::REMOTE);
             // Refusé avec 550 : absent, sauf mention explicite des droits.
             case $errno === 78 || (in_array($errno, [9, 19, 21], true) && str_starts_with($reply, '550')
                     && preg_match('/permission|denied|not empty|exist(s|ing)\b|refus/i', $reply) !== 1):
