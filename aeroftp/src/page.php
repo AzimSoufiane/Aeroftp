@@ -17,6 +17,10 @@
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 18 28 6l-8 22-4-9z"/></svg>
         <span>AeroFTP</span>
     </div>
+    <nav class="tabs" role="tablist" aria-label="Mode de transfert">
+        <button class="tab-btn" role="tab" id="tab-btn-pc" aria-controls="tab-pc" aria-selected="true">PC à PC</button>
+        <button class="tab-btn" role="tab" id="tab-btn-ftp" aria-controls="tab-ftp" aria-selected="false" tabindex="-1">Serveur FTP / SFTP</button>
+    </nav>
     <div class="me">
         <div>
             <span class="muted">Cet appareil :</span>
@@ -33,6 +37,7 @@
 <main class="main">
     <section class="incoming" id="incoming" aria-live="assertive"></section>
 
+    <div class="tab" id="tab-pc" role="tabpanel" aria-labelledby="tab-btn-pc">
     <section class="panel glass">
         <div class="panel-head">
             <h1>Appareils à proximité</h1>
@@ -63,10 +68,61 @@
         <div id="transfers" class="transfers"></div>
         <p class="empty small" id="no-transfers">Glissez des fichiers ou des dossiers sur un appareil pour les envoyer.</p>
     </section>
+    </div>
+
+    <div class="tab" id="tab-ftp" role="tabpanel" aria-labelledby="tab-btn-ftp" hidden>
+    <section class="panel glass notice" id="ftp-notice" role="status" hidden></section>
+
+    <div class="tab" id="ftp-app" hidden>
+    <section class="panel glass">
+        <div class="panel-head">
+            <h1>Serveurs</h1>
+            <button class="btn btn-primary btn-sm" id="ftp-new">Ajouter un serveur</button>
+        </div>
+        <div class="sites" id="ftp-sites"></div>
+        <p class="empty" id="ftp-no-sites">Ajoutez un serveur FTP, FTPS ou SFTP pour échanger des fichiers avec lui.</p>
+    </section>
+
+    <section class="panel glass">
+        <div class="explorer">
+            <div class="pane" id="pane-local"></div>
+            <div class="pane-actions">
+                <button class="btn btn-primary" id="ftp-upload" disabled>Envoyer →</button>
+                <button class="btn btn-primary" id="ftp-download" disabled>← Télécharger</button>
+                <label class="small muted" for="ftp-policy">Si le fichier existe déjà</label>
+                <select id="ftp-policy">
+                    <option value="newer">Écraser si plus ancien</option>
+                    <option value="overwrite">Toujours écraser</option>
+                    <option value="skip">Ignorer</option>
+                    <option value="rename">Garder les deux</option>
+                </select>
+            </div>
+            <div class="pane" id="pane-remote"></div>
+        </div>
+    </section>
+
+    <section class="panel glass">
+        <div class="panel-head wrap">
+            <h2>File de transferts</h2>
+            <span class="muted small" id="ftp-summary"></span>
+            <label class="muted small">Simultanés
+                <select id="ftp-workers"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
+            </label>
+            <button class="btn btn-ghost btn-sm" id="ftp-cancel-all" hidden>Tout annuler</button>
+            <button class="btn btn-ghost btn-sm" id="ftp-retry-all" hidden>Relancer les échecs</button>
+            <button class="btn btn-ghost btn-sm" id="ftp-clear" hidden>Effacer les terminés</button>
+        </div>
+        <div id="ftp-transfers" class="transfers"></div>
+        <p class="empty small" id="ftp-more" hidden></p>
+        <p class="empty small" id="ftp-no-transfers">Choisissez des fichiers ou des dossiers, puis « Envoyer » ou « Télécharger ». Les transferts continuent même si vous fermez cette page.</p>
+    </section>
+    </div>
+    </div>
 </main>
 
 <div class="page-drop" id="page-drop" hidden>Déposez sur un appareil</div>
 <div id="toasts" class="toasts" aria-live="polite"></div>
 <script src="/app.js" defer></script>
+<script src="/ftp.js" defer></script>
 </body>
 </html>

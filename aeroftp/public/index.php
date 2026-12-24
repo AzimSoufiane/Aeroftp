@@ -14,7 +14,7 @@ require dirname(__DIR__) . '/src/lib.php';
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
-if (PHP_SAPI === 'cli-server' && preg_match('#^/(app\.js|app\.css)$#', $path)) {
+if (PHP_SAPI === 'cli-server' && preg_match('#^/(app\.js|ftp\.js|app\.css)$#', $path)) {
     return false; // fichiers statiques servis par php -S
 }
 
