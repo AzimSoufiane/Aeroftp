@@ -24,7 +24,7 @@ interface ProtocolDriver
 
     /**
      * Télécharge $path vers $out à partir de l'octet $offset. $progress(int $octets) est appelé à chaque
-     * bloc ; s'il retourne false, le transfert est annulé. Retourne le nombre d'octets reçus.
+     * bloc, et avec 0 environ chaque seconde ; s'il retourne false, le transfert est annulé. Retourne le nombre d'octets reçus.
      * @param resource $out
      */
     public function get(string $path, $out, int $offset = 0, ?callable $progress = null): int;

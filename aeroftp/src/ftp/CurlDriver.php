@@ -145,7 +145,7 @@ abstract class CurlDriver implements ProtocolDriver
                 }
                 return $n;
             },
-        ];
+        ] + $this->ticks($progress);
         if ($offset > 0) {
             // Plage « N- » et non CURLOPT_RESUME_FROM : cette option est un « long » C, limité à 2 Go sous Windows.
             $opts[CURLOPT_RANGE] = $offset . '-';
@@ -176,14 +176,26 @@ abstract class CurlDriver implements ProtocolDriver
                 }
                 return $data;
             },
-            CURLOPT_NOPROGRESS => false,
-            CURLOPT_PROGRESSFUNCTION => fn() => $this->cancelled || $this->localError !== null ? 1 : 0,
-        ];
+        ] + $this->ticks($progress);
         if (defined('CURLOPT_UPLOAD_BUFFERSIZE')) {
             $opts[constant('CURLOPT_UPLOAD_BUFFERSIZE')] = self::BLOCK;
         }
         $this->request($this->url(PathGuard::remote($path)), $opts);
         return $sent;
+    }
+
+    /** Appelle $progress(0) environ chaque seconde même si rien n'arrive : on peut annuler un transfert bloqué. */
+    private function ticks(?callable $progress): array
+    {
+        return [
+            CURLOPT_NOPROGRESS => false,
+            CURLOPT_PROGRESSFUNCTION => function () use ($progress): int {
+                if (!$this->cancelled && $progress !== null && $progress(0) === false) {
+                    $this->cancelled = true;
+                }
+                return $this->cancelled || $this->localError !== null ? 1 : 0;
+            },
+        ];
     }
 
     public function sha256(string $path): ?string
@@ -276,6 +288,9 @@ abstract class CurlDriver implements ProtocolDriver
             // 421 : le serveur ferme la connexion ; 425/426 : canal de données coupé.
             case preg_match('/^42[156]/', $reply) === 1:
                 return $new("Connexion interrompue par le serveur : $detail", DriverException::NETWORK);
+            // Refus de connexion dû au nombre de clients, pas au mot de passe.
+            case $errno === 67 && preg_match('/too many|maximum|limit|already (connected|logged)/i', $reply) === 1:
+                return $new("Trop de connexions simultanées pour ce serveur : $detail", DriverException::NETWORK);
             case $errno === 67: // LOGIN_DENIED
                 return $new('Identifiant ou mot de passe refusé par le serveur.', DriverException::AUTH);
             case $sftp && $errno === 60: // PEER_FAILED_VERIFICATION

@@ -31,7 +31,10 @@ final class FTPSDriver extends CurlDriver
         }
         $verify = $this->site['verify_tls'] !== false;
         $opts += [
-            CURLOPT_USE_SSL => CURLUSESSL_ALL, // commandes ET données chiffrées, sinon échec
+            // Commandes ET données chiffrées, sinon échec. Le curl 8.5 corrigé d'Ubuntu 24.04 rouvre alors une
+            // connexion à chaque opération en FTPS explicite : plus lent, mais CURLUSESSL_TRY, qui l'éviterait,
+            // pourrait envoyer le mot de passe en clair.
+            CURLOPT_USE_SSL => CURLUSESSL_ALL,
             CURLOPT_SSLVERSION => $this->tls13 ? CURL_SSLVERSION_TLSv1_3 : CURL_SSLVERSION_TLSv1_2 | CURL_SSLVERSION_MAX_TLSv1_2,
             CURLOPT_SSL_VERIFYPEER => $verify,
             CURLOPT_SSL_VERIFYHOST => $verify ? 2 : 0,
