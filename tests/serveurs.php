@@ -1,0 +1,138 @@
+<?php
+/**
+ * Serveurs FTP / FTPS / SFTP réels, locaux et jetables, pour les tests (aucun serveur public).
+ *   - ProFTPD (paquets proftpd-core et proftpd-mod-crypto) : FTP, FTPS explicite et implicite, SFTP, SHA-256 ;
+ *   - vsftpd (facultatif, VSFTPD=/chemin pour un binaire non installé) : listing « ls -l », réutilisation TLS stricte ;
+ *   - OpenSSH (facultatif) : AEROFTP_TEST_SSH=compte:motdepasse, un compte de cette machine ; lancer en root.
+ */
+declare(strict_types=1);
+
+const COMPTE = 'essai';
+const MOT_DE_PASSE = 'p@ss "é" %41'; // caractères délicats : guillemets, accent, pourcent
+
+function trouve(string $nom): ?string
+{
+    foreach (['/usr/sbin', '/usr/bin', '/usr/local/sbin', '/opt/homebrew/sbin'] as $d) {
+        if (is_executable("$d/$nom")) {
+            return "$d/$nom";
+        }
+    }
+    return null;
+}
+
+/** Autorité de certification et certificats de test. */
+function certificats(string $d): void
+{
+    file_put_contents("$d/openssl.cnf", "[req]\ndistinguished_name=dn\n[dn]\n[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=keyCertSign\n"
+        . "[bon]\nsubjectAltName=DNS:localhost,IP:127.0.0.1\n[autre]\nsubjectAltName=DNS:autre.invalid\n");
+    $conf = fn(string $ext) => ['config' => "$d/openssl.cnf", 'x509_extensions' => $ext, 'digest_alg' => 'sha256', 'private_key_bits' => 2048];
+    $creer = function (string $nom, string $ext, ?array $ca) use ($d, $conf): array {
+        $cle = openssl_pkey_new($conf($ext));
+        $csr = openssl_csr_new(['commonName' => $nom], $cle, $conf($ext));
+        $crt = openssl_csr_sign($csr, $ca[0] ?? null, $ca[1] ?? $cle, 2, $conf($ext), random_int(1, PHP_INT_MAX));
+        openssl_x509_export($crt, $pem);
+        openssl_pkey_export($cle, $pk, null, $conf($ext));
+        file_put_contents("$d/$nom.crt", $pem);
+        file_put_contents("$d/$nom.key", $pk);
+        chmod("$d/$nom.key", 0600);
+        return [$crt, $cle];
+    };
+    $ca = $creer('ca', 'ca', null);
+    $creer('bon', 'bon', $ca);
+    $creer('autre', 'autre', $ca);         // signé, mais pour un autre nom
+    $creer('autosigne', 'bon', null);      // bon nom, autorité inconnue
+}
+
+/** @return array{ports:array<string,int>, racine:string, journal:string, proc:resource} */
+function proftpd(string $d): array
+{
+    $bin = trouve('proftpd') ?? throw new RuntimeException('proftpd introuvable : sudo apt install proftpd-core proftpd-mod-crypto');
+    $root = posix_getuid() === 0;
+    [$uid, $gid] = $root ? [65534, 65534] : [posix_getuid(), posix_getgid()];
+    [$u, $g] = [posix_getpwuid($uid)['name'], posix_getgrgid($gid)['name']];
+    chmod($d, 0711);
+    mkdir("$d/racine", 0755);
+    chown("$d/racine", $uid);
+    file_put_contents("$d/passwd", COMPTE . ':' . crypt(MOT_DE_PASSE, '$6$' . bin2hex(random_bytes(6)) . '$') . ":$uid:$gid::$d/racine:/bin/sh\n");
+    chmod("$d/passwd", 0600);
+    foreach (['cle1', 'cle2'] as $k) {
+        exec('ssh-keygen -q -t ed25519 -N "" -f ' . escapeshellarg("$d/$k"));
+    }
+    exec('ssh-keygen -q -t rsa -b 2048 -m PEM -N "" -f ' . escapeshellarg("$d/rsa"));
+    $ports = [];
+    $hote = function (string $nom, string $conf) use (&$ports): string {
+        $ports[$nom] = port_libre();
+        return "<VirtualHost 127.0.0.1>\nPort {$ports[$nom]}\n$conf\n</VirtualHost>\n";
+    };
+    $tls = fn(string $crt, string $plus = '') => "TLSEngine on\nTLSRequired on\nTLSProtocol TLSv1.2 TLSv1.3\n"
+        . "TLSRSACertificateFile $d/$crt.crt\nTLSRSACertificateKeyFile $d/$crt.key\nTLSVerifyClient off\nTLSLog $d/tls.log\n$plus";
+    $ssh = fn(string $cle) => "SFTPEngine on\nSFTPLog $d/sftp-$cle.log\nSFTPHostKey $d/$cle\nSFTPAuthMethods password";
+    $conf = "LoadModule mod_tls.c\nLoadModule mod_digest.c\nLoadModule mod_sftp.c\n"
+        . "ServerName essai\nServerType standalone\nDefaultAddress 127.0.0.1\nPort 0\nUseIPv6 off\nUseReverseDNS off\n"
+        . "User $u\nGroup $g\nPidFile $d/proftpd.pid\nScoreboardFile $d/scoreboard\nSystemLog $d/proftpd.log\nTransferLog none\nWtmpLog off\n"
+        . "DelayTable none\nMaxInstances 60\nTimesGMT on\n"
+        . "<Global>\nAuthOrder mod_auth_file.c\nAuthUserFile $d/passwd\nRequireValidShell off\nDefaultRoot ~\nAllowOverwrite on\n"
+        . "AllowStoreRestart on\nAllowRetrieveRestart on\nUmask 022\n</Global>\n"
+        . $hote('ftp', '') . $hote('ftps', $tls('bon')) . $hote('ftps_implicit', $tls('bon', 'TLSOptions UseImplicitSSL'))
+        . $hote('tls_autosigne', $tls('autosigne')) . $hote('tls_autre_nom', $tls('autre'))
+        . $hote('tls_ancien', "TLSEngine on\nTLSProtocol TLSv1.1\nTLSCipherSuite ALL:@SECLEVEL=0\nTLSRSACertificateFile $d/bon.crt\nTLSRSACertificateKeyFile $d/bon.key")
+        . $hote('tls13', str_replace('TLSv1.2 ', '', $tls('bon', 'TLSOptions NoSessionReuseRequired')))
+        . $hote('sftp', $ssh('cle1')) . $hote('sftp_cle2', $ssh('cle2')) . $hote('sftp_rsa', $ssh('rsa'));
+    file_put_contents("$d/proftpd.conf", $conf);
+    $p = demarre([$bin, '-n', '-q', '-c', "$d/proftpd.conf"], [], "$d/proftpd.out");
+    try {
+        attend_port($ports['sftp_rsa']);
+    } catch (RuntimeException $e) {
+        throw new RuntimeException("ProFTPD n'a pas démarré :\n" . @file_get_contents("$d/proftpd.out") . @file_get_contents("$d/proftpd.log"));
+    }
+    return ['ports' => $ports, 'racine' => "$d/racine", 'proc' => $p];
+}
+
+/** vsftpd en anonyme avec écriture ; null s'il n'est pas disponible. */
+function vsftpd(string $d, bool $tls): ?array
+{
+    $bin = getenv('VSFTPD') ?: trouve('vsftpd');
+    if (!$bin || posix_getuid() !== 0) {
+        return null;
+    }
+    $nom = $tls ? 'vsftpd-tls' : 'vsftpd';
+    $port = port_libre();
+    mkdir("$d/$nom/w", 0755, true);
+    mkdir("$d/$nom-vide", 0755);
+    chown("$d/$nom/w", 'daemon');
+    $o = ['listen' => 'YES', 'listen_address' => '127.0.0.1', 'listen_port' => $port, 'background' => 'NO', 'anonymous_enable' => 'YES',
+        'local_enable' => 'NO', 'write_enable' => 'YES', 'anon_upload_enable' => 'YES', 'anon_mkdir_write_enable' => 'YES',
+        'anon_other_write_enable' => 'YES', 'anon_world_readable_only' => 'NO', 'anon_umask' => '022', 'anon_root' => "$d/$nom",
+        'ftp_username' => 'daemon', 'no_anon_password' => 'YES', 'secure_chroot_dir' => "$d/$nom-vide", 'seccomp_sandbox' => 'NO', 'isolate' => 'NO',
+        'isolate_network' => 'NO', 'utf8_filesystem' => 'YES', 'xferlog_enable' => 'NO'];
+    if ($tls) {
+        $o += ['ssl_enable' => 'YES', 'allow_anon_ssl' => 'YES', 'force_anon_data_ssl' => 'YES', 'force_anon_logins_ssl' => 'YES',
+            'require_ssl_reuse' => 'YES', 'rsa_cert_file' => "$d/bon.crt", 'rsa_private_key_file' => "$d/bon.key", 'ssl_ciphers' => 'HIGH'];
+    }
+    file_put_contents("$d/$nom.conf", implode('', array_map(fn($k, $v) => "$k=$v\n", array_keys($o), $o)));
+    demarre([$bin, "$d/$nom.conf"], [], "$d/$nom.out");
+    attend_port($port);
+    return ['port' => $port, 'racine' => "$d/$nom/w"];
+}
+
+/** OpenSSH ; null si AEROFTP_TEST_SSH n'est pas défini. */
+function openssh(string $d): ?array
+{
+    $compte = getenv('AEROFTP_TEST_SSH');
+    $bin = trouve('sshd');
+    if (!$compte || !$bin || posix_getuid() !== 0) {
+        return null;
+    }
+    [$user, $pass] = explode(':', $compte, 2);
+    $port = port_libre();
+    exec('ssh-keygen -q -t ed25519 -N "" -f ' . escapeshellarg("$d/sshd_cle"));
+    file_put_contents("$d/sshd.conf", "Port $port\nListenAddress 127.0.0.1\nHostKey $d/sshd_cle\nPidFile $d/sshd.pid\nUsePAM no\n"
+        . "PasswordAuthentication yes\nAllowUsers $user\nSubsystem sftp internal-sftp\nMaxStartups 100\n");
+    @mkdir('/run/sshd');
+    demarre([$bin, '-D', '-e', '-f', "$d/sshd.conf"], [], "$d/sshd.out");
+    attend_port($port);
+    $r = "$d/openssh";
+    mkdir($r, 0755);
+    chown($r, $user);
+    return ['port' => $port, 'racine' => $r, 'user' => $user, 'pass' => $pass];
+}
