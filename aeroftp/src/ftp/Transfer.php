@@ -370,10 +370,44 @@ final class Transfer
         });
     }
 
-    /** @return string[] identifiants des transferts terminés */
-    public static function finished(): array
+    /**
+     * Applique cancel, retry ou forget à toute la file, par tranches : une requête HTTP ne doit pas durer.
+     * « retry » ne relance que les échecs, pas ce que l'utilisateur a annulé.
+     * @return array{changed:int, next:?string} next : à repasser dans $after pour continuer, null si terminé
+     */
+    public static function bulk(string $action, string $after = '', float $budget = 0.5): array
     {
-        return self::ids('finis');
+        $ids = $action === 'cancel' ? array_merge(self::ids('attente'), self::ids('encours')) : self::ids('finis');
+        sort($ids);
+        $end = microtime(true) + $budget;
+        $n = 0;
+        foreach ($ids as $id) {
+            if ($id <= $after) {
+                continue;
+            }
+            $n += (int) match ($action) {
+                'cancel' => self::cancel($id),
+                'retry' => (self::find($id)['state'] ?? '') === 'failed' && self::retry($id),
+                'forget' => self::forget($id),
+            };
+            if (microtime(true) >= $end) {
+                return ['changed' => $n, 'next' => $id];
+            }
+        }
+        return ['changed' => $n, 'next' => null];
+    }
+
+    /** Ce site a-t-il encore des transferts à faire ou à nettoyer ? */
+    public static function pending(string $siteId): bool
+    {
+        foreach (['encours', 'attente'] as $sub) {
+            foreach (self::ids($sub) as $id) {
+                if ((read_json(self::dir($sub) . "/$id.json")['site_id'] ?? '') === $siteId) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** Limite l'historique : efface les plus anciens transferts réussis ou ignorés au-delà de $keep. */

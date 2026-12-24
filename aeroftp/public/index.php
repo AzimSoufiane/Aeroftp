@@ -3,6 +3,7 @@
  * AeroFTP — serveur local (php -S). Deux familles de routes :
  *
  *  /api/*  interface locale (ce PC seulement, jeton obligatoire) : état, accepter, refuser, réglages.
+ *          /api/ftp/* : client FTP / FTPS / SFTP (src/ftp/api.php).
  *  /p/*    routes « pair à pair » appelées par le navigateur d'un autre PC : offre, blocs, fin.
  *          Rien n'est écrit sur le disque tant que l'utilisateur n'a pas accepté l'offre.
  */
@@ -279,6 +280,9 @@ if ($path === '/' && $method === 'GET') {
 
 if (str_starts_with($path, '/api/')) {
     require_local();
+    if (str_starts_with($path, '/api/ftp/')) {
+        require dirname(__DIR__) . '/src/ftp/api.php'; // client FTP ; répond et termine toujours
+    }
     $s = settings();
     $id = static function (): string {
         $v = body_json()['id'] ?? '';

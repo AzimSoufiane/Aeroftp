@@ -166,9 +166,16 @@ final class Worker
             return false;
         }
         try {
+            if ($j['action'] === 'local_delete') {
+                Job::finish($j, LocalFiles::delete((array) ($j['args']['paths'] ?? [])));
+                return true;
+            }
             $site = Site::find((string) ($j['args']['site'] ?? '')) ?? throw new InputException('Site introuvable.', 404);
             if ($j['action'] === 'host_key') {
-                $result = SshKeyScanner::scan($site['host'], $site['port']);
+                if ($site['protocol'] !== 'sftp') {
+                    throw new InputException('Seuls les sites SFTP ont une clé d\'hôte.');
+                }
+                $result = SshKeyScanner::scan($site['host'], $site['port']) + ['host' => $site['host'], 'port' => $site['port']];
                 $result['known'] = $site['host_key'] === null ? null : SshKeyScanner::fingerprintOf($site['host_key']);
             } else {
                 $result = $this->explore($site, $j);

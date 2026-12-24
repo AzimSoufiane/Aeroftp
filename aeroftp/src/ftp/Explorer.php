@@ -6,7 +6,7 @@ namespace AeroFTP;
 /** Opérations sur un serveur demandées par l'interface, et préparation des transferts de dossiers. */
 final class Explorer
 {
-    public const ACTIONS = ['host_key', 'test', 'list', 'mkdir', 'rename', 'delete', 'download', 'upload'];
+    public const ACTIONS = ['host_key', 'test', 'list', 'mkdir', 'rename', 'delete', 'download', 'upload', 'local_delete'];
     public const MAX_FILES = 20000;
 
     /** @var string[] éléments laissés de côté (liens, noms inutilisables), signalés à l'utilisateur */
