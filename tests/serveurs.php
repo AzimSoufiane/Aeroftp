@@ -75,10 +75,13 @@ function proftpd(string $d): array
     $tls = fn(string $crt, string $plus = '') => "TLSEngine on\nTLSRequired on\nTLSProtocol TLSv1.2 TLSv1.3\n"
         . "TLSRSACertificateFile $d/$crt.crt\nTLSRSACertificateKeyFile $d/$crt.key\nTLSVerifyClient off\nTLSLog $d/tls.log\n$plus";
     $ssh = fn(string $cle) => "SFTPEngine on\nSFTPLog $d/sftp-$cle.log\nSFTPHostKey $d/$cle\nSFTPAuthMethods password";
-    $conf = "LoadModule mod_tls.c\nLoadModule mod_digest.c\nLoadModule mod_sftp.c\n"
+    // Selon la version, ces modules sont compilés dans ProFTPD (1.3.8) ou livrés à part (1.3.9).
+    $integres = (string) shell_exec(escapeshellarg($bin) . ' -l');
+    $modules = array_filter(['mod_ls.c', 'mod_xfer.c'], fn($m) => !str_contains($integres, $m));
+    $conf = implode('', array_map(fn($m) => "LoadModule $m\n", [...$modules, 'mod_tls.c', 'mod_digest.c', 'mod_sftp.c']))
         . "ServerName essai\nServerType standalone\nDefaultAddress 127.0.0.1\nPort 0\nUseIPv6 off\nUseReverseDNS off\n"
         . "User $u\nGroup $g\nPidFile $d/proftpd.pid\nScoreboardFile $d/scoreboard\nSystemLog $d/proftpd.log\nTransferLog none\nWtmpLog off\n"
-        . "DelayTable none\nMaxInstances 200\nPassivePorts 40000 60000\nTimesGMT on\n"
+        . "<IfModule mod_delay.c>\nDelayTable none\n</IfModule>\nMaxInstances 200\nPassivePorts 40000 60000\nTimesGMT on\n"
         . "<Global>\nAuthOrder mod_auth_file.c\nAuthUserFile $d/passwd\nRequireValidShell off\nDefaultRoot ~\nAllowOverwrite on\n"
         . "AllowStoreRestart on\nAllowRetrieveRestart on\nUmask 022\n</Global>\n"
         . $hote('ftp', '') . $hote('ftps', $tls('bon')) . $hote('ftps_implicit', $tls('bon', 'TLSOptions UseImplicitSSL'))
@@ -89,7 +92,7 @@ function proftpd(string $d): array
         . $hote('ftps_implicit_lent', $tls('bon', "TLSOptions UseImplicitSSL\nTransferRate RETR,STOR,APPE 4000"))
         . $hote('ftp_limite', 'MaxClientsPerUser 1')
         . $hote('tls13', str_replace('TLSv1.2 ', '', $tls('bon', 'TLSOptions NoSessionReuseRequired')))
-        . $hote('sftp', $ssh('cle1')) . $hote('sftp_cle2', $ssh('cle2')) . $hote('sftp_rsa', $ssh('rsa'));
+        . $hote('sftp', $ssh('cle1')) . $hote('sftp_cle2', $ssh('cle2')) . $hote('sftp_deux', $ssh('cle1') . "\nSFTPHostKey $d/rsa") . $hote('sftp_rsa', $ssh('rsa'));
     file_put_contents("$d/proftpd.conf", $conf);
     $cmd = [$bin, '-n', '-q', '-c', "$d/proftpd.conf"];
     $p = demarre($cmd, [], "$d/proftpd.out");
