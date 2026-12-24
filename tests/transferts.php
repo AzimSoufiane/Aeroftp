@@ -371,7 +371,8 @@ test('tout le service tué (kill -9) puis relancé : 8 reprises, SHA-256 identiq
         posix_kill($p, 9);
     }
     jusqua('mort du service', fn() => !QueueManager::running());
-    egal(['running'], array_values(array_unique(etats($ids))), 'rien n\'était fini');
+    // Un worker encore en vie un instant après le service a pu rendre son transfert à la file.
+    egal([], array_values(array_diff(etats($ids), ['running', 'queued'])), 'rien n\'était fini');
     $proc = $service();
     $verifie($ids, $attendu);
 });

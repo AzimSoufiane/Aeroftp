@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 error_reporting(E_ALL);
+umask(0022); // les serveurs de test doivent pouvoir lire les fichiers créés ici
 set_error_handler(static function (int $no, string $msg, string $file, int $line): bool {
     if (!(error_reporting() & $no)) {
         return false; // erreur masquée par « @ »
