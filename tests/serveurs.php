@@ -70,7 +70,7 @@ function proftpd(string $d): array
     $conf = "LoadModule mod_tls.c\nLoadModule mod_digest.c\nLoadModule mod_sftp.c\n"
         . "ServerName essai\nServerType standalone\nDefaultAddress 127.0.0.1\nPort 0\nUseIPv6 off\nUseReverseDNS off\n"
         . "User $u\nGroup $g\nPidFile $d/proftpd.pid\nScoreboardFile $d/scoreboard\nSystemLog $d/proftpd.log\nTransferLog none\nWtmpLog off\n"
-        . "DelayTable none\nMaxInstances 60\nTimesGMT on\n"
+        . "DelayTable none\nMaxInstances 60\nPassivePorts 40000 60000\nTimesGMT on\n"
         . "<Global>\nAuthOrder mod_auth_file.c\nAuthUserFile $d/passwd\nRequireValidShell off\nDefaultRoot ~\nAllowOverwrite on\n"
         . "AllowStoreRestart on\nAllowRetrieveRestart on\nUmask 022\n</Global>\n"
         . $hote('ftp', '') . $hote('ftps', $tls('bon')) . $hote('ftps_implicit', $tls('bon', 'TLSOptions UseImplicitSSL'))
@@ -104,7 +104,8 @@ function vsftpd(string $d, bool $tls): ?array
         'local_enable' => 'NO', 'write_enable' => 'YES', 'anon_upload_enable' => 'YES', 'anon_mkdir_write_enable' => 'YES',
         'anon_other_write_enable' => 'YES', 'anon_world_readable_only' => 'NO', 'anon_umask' => '022', 'anon_root' => "$d/$nom",
         'ftp_username' => 'daemon', 'no_anon_password' => 'YES', 'secure_chroot_dir' => "$d/$nom-vide", 'seccomp_sandbox' => 'NO', 'isolate' => 'NO',
-        'isolate_network' => 'NO', 'utf8_filesystem' => 'YES', 'xferlog_enable' => 'NO'];
+        'isolate_network' => 'NO', 'utf8_filesystem' => 'YES', 'xferlog_enable' => 'NO',
+        'pasv_min_port' => 40000, 'pasv_max_port' => 60000];
     if ($tls) {
         $o += ['ssl_enable' => 'YES', 'allow_anon_ssl' => 'YES', 'force_anon_data_ssl' => 'YES', 'force_anon_logins_ssl' => 'YES',
             'require_ssl_reuse' => 'YES', 'rsa_cert_file' => "$d/bon.crt", 'rsa_private_key_file' => "$d/bon.key", 'ssl_ciphers' => 'HIGH'];

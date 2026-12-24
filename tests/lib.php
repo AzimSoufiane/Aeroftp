@@ -90,10 +90,24 @@ function efface(string $p): void
 
 function port_libre(): int
 {
-    $s = stream_socket_server('tcp://127.0.0.1:0');
-    $port = (int) substr(strrchr(stream_socket_get_name($s, false), ':'), 1);
-    fclose($s);
-    return $port;
+    // Sous la plage des ports éphémères, pour qu'aucune connexion sortante ne prenne le port entre-temps ;
+    // le fichier verrou, gardé jusqu'à la fin, évite que deux séries de tests lancées ensemble se le disputent.
+    static $verrous = [];
+    for ($i = 0; $i < 200; $i++) {
+        $port = random_int(20000, 29999);
+        $v = fopen(sys_get_temp_dir() . "/aeroftp-port-$port.lock", 'c');
+        if (!flock($v, LOCK_EX | LOCK_NB)) {
+            continue;
+        }
+        $s = @stream_socket_server("tcp://127.0.0.1:$port");
+        if ($s !== false) {
+            fclose($s);
+            $verrous[$port] = $v;
+            register_shutdown_function(fn() => @unlink(sys_get_temp_dir() . "/aeroftp-port-$port.lock"));
+            return $port;
+        }
+    }
+    throw new RuntimeException('aucun port libre');
 }
 
 function attend_port(int $port, float $max = 10.0): void
