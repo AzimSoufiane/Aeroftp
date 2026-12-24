@@ -70,22 +70,76 @@ function proftpd(string $d): array
     $conf = "LoadModule mod_tls.c\nLoadModule mod_digest.c\nLoadModule mod_sftp.c\n"
         . "ServerName essai\nServerType standalone\nDefaultAddress 127.0.0.1\nPort 0\nUseIPv6 off\nUseReverseDNS off\n"
         . "User $u\nGroup $g\nPidFile $d/proftpd.pid\nScoreboardFile $d/scoreboard\nSystemLog $d/proftpd.log\nTransferLog none\nWtmpLog off\n"
-        . "DelayTable none\nMaxInstances 60\nPassivePorts 40000 60000\nTimesGMT on\n"
+        . "DelayTable none\nMaxInstances 200\nPassivePorts 40000 60000\nTimesGMT on\n"
         . "<Global>\nAuthOrder mod_auth_file.c\nAuthUserFile $d/passwd\nRequireValidShell off\nDefaultRoot ~\nAllowOverwrite on\n"
         . "AllowStoreRestart on\nAllowRetrieveRestart on\nUmask 022\n</Global>\n"
         . $hote('ftp', '') . $hote('ftps', $tls('bon')) . $hote('ftps_implicit', $tls('bon', 'TLSOptions UseImplicitSSL'))
         . $hote('tls_autosigne', $tls('autosigne')) . $hote('tls_autre_nom', $tls('autre'))
         . $hote('tls_ancien', "TLSEngine on\nTLSProtocol TLSv1.1\nTLSCipherSuite ALL:@SECLEVEL=0\nTLSRSACertificateFile $d/bon.crt\nTLSRSACertificateKeyFile $d/bon.key")
+        // Débit limité (Kio/s) : laisse le temps de tuer un processus en plein transfert.
+        . $hote('ftp_lent', 'TransferRate RETR,STOR,APPE 4000') . $hote('ftps_lent', $tls('bon', 'TransferRate RETR,STOR,APPE 4000'))
+        . $hote('ftps_implicit_lent', $tls('bon', "TLSOptions UseImplicitSSL\nTransferRate RETR,STOR,APPE 4000"))
+        . $hote('ftp_limite', 'MaxClientsPerUser 1')
         . $hote('tls13', str_replace('TLSv1.2 ', '', $tls('bon', 'TLSOptions NoSessionReuseRequired')))
         . $hote('sftp', $ssh('cle1')) . $hote('sftp_cle2', $ssh('cle2')) . $hote('sftp_rsa', $ssh('rsa'));
     file_put_contents("$d/proftpd.conf", $conf);
-    $p = demarre([$bin, '-n', '-q', '-c', "$d/proftpd.conf"], [], "$d/proftpd.out");
+    $cmd = [$bin, '-n', '-q', '-c', "$d/proftpd.conf"];
+    $p = demarre($cmd, [], "$d/proftpd.out");
     try {
         attend_port($ports['sftp_rsa']);
     } catch (RuntimeException $e) {
         throw new RuntimeException("ProFTPD n'a pas démarré :\n" . @file_get_contents("$d/proftpd.out") . @file_get_contents("$d/proftpd.log"));
     }
-    return ['ports' => $ports, 'racine' => "$d/racine", 'proc' => $p];
+    return ['ports' => $ports, 'racine' => "$d/racine", 'proc' => $p, 'cmd' => $cmd];
+}
+
+/** Relais TCP local à débit limité (octets/s), pour ralentir un serveur SFTP. Retourne son port. */
+function relais_lent(int $vers, int $debit): int
+{
+    $port = port_libre();
+    $code = <<<'PHP'
+        [, $port, $vers, $debit] = $argv;
+        $nd = stream_context_create(["socket" => ["tcp_nodelay" => true]]);
+        $srv = stream_socket_server("tcp://127.0.0.1:$port", $no, $err, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $nd);
+        [$pair, $socks, $credit, $avant] = [[], [(int) $srv => $srv], [], microtime(true)];
+        while (true) {
+            $t = microtime(true);
+            // Crédit plafonné à 0,1 s : une connexion restée inactive ne repart pas à pleine vitesse.
+            foreach ($credit as $k => $c) { $credit[$k] = min($debit * 0.1, $c + $debit * ($t - $avant)); }
+            $avant = $t;
+            $r = array_filter($socks, fn($s) => $s === $srv || $credit[(int) $s] > 0);
+            $w = $e = null;
+            if (!$r || !@stream_select($r, $w, $e, 0, 5000)) { $r || usleep(5000); continue; }
+            foreach ($r as $s) {
+                if ($s === $srv) {
+                    $a = stream_socket_accept($srv);
+                    $b = stream_socket_client("tcp://127.0.0.1:$vers", $no, $err, 5, STREAM_CLIENT_CONNECT, $nd);
+                    foreach ([[$a, $b], [$b, $a]] as [$x, $y]) { $pair[(int) $x] = $y; $socks[(int) $x] = $x; $credit[(int) $x] = 0; }
+                    continue;
+                }
+                if (!isset($socks[(int) $s])) { continue; }
+                $d = @fread($s, 65536); $o = $pair[(int) $s];
+                if ($d === '' || $d === false) { if (feof($s)) { unset($socks[(int) $s], $socks[(int) $o], $credit[(int) $s], $credit[(int) $o]); fclose($s); fclose($o); } continue; }
+                $credit[(int) $s] -= strlen($d);
+                @fwrite($o, $d);
+            }
+        }
+        PHP;
+    demarre([PHP_BINARY, '-n', '-r', $code, '--', (string) $port, (string) $vers, (string) $debit]);
+    attend_port($port);
+    return $port;
+}
+
+/** Arguments PHP « comme sous Windows » : aucun php.ini, seules curl, openssl et sodium sont chargées. */
+function php_minimal(string $ca): array
+{
+    $args = [PHP_BINARY, '-n', '-d', "curl.cainfo=$ca"];
+    foreach (['curl', 'openssl', 'sodium'] as $e) {
+        if (is_file(ini_get('extension_dir') . "/$e.so")) {
+            array_push($args, '-d', "extension=$e");
+        }
+    }
+    return $args;
 }
 
 /** vsftpd en anonyme avec écriture ; null s'il n'est pas disponible. */

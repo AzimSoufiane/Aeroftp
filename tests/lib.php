@@ -18,10 +18,12 @@ final class TestIgnore extends RuntimeException
 
 function test(string $nom, callable $fn): void
 {
+    $debut = microtime(true);
     try {
         $fn();
         $GLOBALS['resultats']['ok']++;
-        echo "  ✔ $nom\n";
+        $s = microtime(true) - $debut;
+        echo "  ✔ $nom" . ($s >= 2 ? sprintf(' (%.0f s)', $s) : '') . "\n";
     } catch (TestIgnore $e) {
         $GLOBALS['resultats']['ignores']++;
         echo "  – $nom (ignoré : {$e->getMessage()})\n";

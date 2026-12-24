@@ -18,14 +18,7 @@ if (($argv[1] ?? '') !== 'enfant') {
     $pro = proftpd($d);
     file_put_contents("$d/essai.json", json_encode(['ports' => $pro['ports'], 'racine' => $pro['racine'],
         'vsftpd' => vsftpd($d, false), 'vsftpd_tls' => vsftpd($d, true), 'openssh' => openssh($d)]));
-    // « -n » : comme sous Windows, seules curl, openssl et sodium sont chargées.
-    $ext = '';
-    foreach (['curl', 'openssl', 'sodium'] as $e) {
-        if (is_file(ini_get('extension_dir') . "/$e.so")) {
-            $ext .= " -d extension=$e";
-        }
-    }
-    passthru(escapeshellarg(PHP_BINARY) . " -n$ext -d curl.cainfo=" . escapeshellarg("$d/ca.crt") . ' ' . escapeshellarg(__FILE__) . ' enfant ' . escapeshellarg($d), $code);
+    passthru(implode(' ', array_map('escapeshellarg', [...php_minimal("$d/ca.crt"), __FILE__, 'enfant', $d])), $code);
     exit($code);
 }
 
@@ -142,12 +135,18 @@ function serie(string $titre, array $site, string $racine, string $base, bool $s
         egal("\0la fin", lit($p, "$T/enorme", 4_999_999_999));
         unlink($f);
     });
-    test('envoi annulé puis repris : fichier identique', function () use ($p, $T, $gros) {
+    test('envoi annulé puis repris : fichier identique', function () use ($p, $T) {
+        // Coupé à 12 Mo sur 20 : les derniers Mo, encore dans les tampons du réseau, n'arrivent jamais.
+        $gros = random_bytes(20_000_000);
         $vus = 0;
         genre(DriverException::CANCELLED, fn() => $p->put(flux($gros), "$T/reprise.part", 0, function (int $n) use (&$vus) {
-            return ($vus += $n) < 2_000_000;
+            return ($vus += $n) < 12_000_000;
         }));
-        $o = $p->stat("$T/reprise.part")['size'];
+        // Le serveur peut mettre un instant à constater la coupure et à écrire ses derniers octets.
+        for ($i = 0, $o = 0, $avant = -1; $i < 30 && ($o === 0 || $o !== $avant); $i++) {
+            usleep(100_000);
+            [$avant, $o] = [$o, $p->stat("$T/reprise.part")['size'] ?? 0];
+        }
         if ($o <= 0 || $o >= strlen($gros)) {
             throw new RuntimeException("fichier partiel inattendu : $o octets");
         }
@@ -231,6 +230,11 @@ test('vérification désactivée explicitement : connexion acceptée', fn() => D
 test('TLS 1.1 refusé', fn() => $definitive(DriverException::TLS, site('ftps', $ports['tls_ancien']), '/TLS/'));
 test('serveur en TLS 1.3 uniquement', fn() => egal(true, is_array(DriverFactory::forSite(site('ftps', $ports['tls13']))->list('/'))));
 test('serveur sans TLS : jamais de repli en clair', fn() => $definitive(DriverException::TLS, site('ftps', $ports['ftp']), '/ne propose pas TLS/'));
+test('trop de connexions simultanées : temporaire, pas une erreur de mot de passe', function () use ($ports) {
+    $premier = DriverFactory::forSite(site('ftp', $ports['ftp_limite']));
+    $premier->connect();
+    egal(true, genre(DriverException::NETWORK, fn() => DriverFactory::forSite(site('ftp', $ports['ftp_limite']))->connect())->transient());
+});
 test('serveur éteint : erreur temporaire', function () {
     foreach (['ftp', 'sftp'] as $proto) {
         $s = site('ftp', port_libre());
