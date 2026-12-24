@@ -49,3 +49,12 @@ function dossier_ftp(string $sous = ''): string
     }
     return $d;
 }
+
+/** Réglages du client FTP : nombre de transferts simultanés (2 à 8) et dossier racine du panneau local. */
+function reglages_ftp(): array
+{
+    $r = JsonStore::read(dossier_ftp() . '/reglages.json');
+    $n = (int) ($r['workers'] ?? 4);
+    $racine = $r['racine'] ?? (getenv('USERPROFILE') ?: getenv('HOME') ?: dirname(default_dir()));
+    return ['workers' => max(2, min(8, $n)), 'racine' => (string) $racine];
+}

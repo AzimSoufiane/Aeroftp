@@ -26,9 +26,10 @@ final class JsonStore
         });
     }
 
-    private static function locked(string $file, int $mode, callable $fn): mixed
+    /** Exécute $fn sous le verrou « $file.lock » (LOCK_SH ou LOCK_EX). */
+    public static function locked(string $file, int $mode, callable $fn): mixed
     {
-        $lock = @fopen($file . '.lock', 'c');
+        $lock = @fopen($file . '.lock', 'ce');
         if ($lock === false || !flock($lock, $mode)) {
             throw new \RuntimeException('Verrou impossible sur ' . basename($file));
         }
@@ -40,7 +41,7 @@ final class JsonStore
         }
     }
 
-    private static function write(string $file, array $data): void
+    public static function write(string $file, array $data): void
     {
         $json = json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
         $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
