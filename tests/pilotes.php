@@ -239,6 +239,21 @@ test('serveur éteint : erreur temporaire', function () {
         egal(true, genre(DriverException::NETWORK, fn() => DriverFactory::forSite($s)->connect())->transient());
     }
 });
+test('connexion coupée pendant la négociation SSH : erreur temporaire', function () {
+    $port = port_libre();
+    // Faux serveur : accepte, se présente en SSH, puis raccroche.
+    $code = '$s = stream_socket_server("tcp://127.0.0.1:' . $port . '"); while ($c = stream_socket_accept($s, 30)) { fwrite($c, "SSH-2.0-x\r\n"); fclose($c); }';
+    $faux = demarre([PHP_BINARY, '-n', '-r', $code], [], '/dev/null');
+    attend_port($port);
+    $s = site('ftp', $port);
+    $s['protocol'] = 'sftp';
+    $s['host_key'] = 'ssh-ed25519 ' . base64_encode(pack('N', 11) . 'ssh-ed25519' . pack('N', 32) . random_bytes(32));
+    try {
+        egal(true, genre(DriverException::NETWORK, fn() => DriverFactory::forSite($s)->connect())->transient());
+    } finally {
+        arrete($faux);
+    }
+});
 
 echo "Clé d'hôte SSH\n";
 test('empreinte identique à celle de ssh-keygen (ed25519, RSA)', function () use ($d, $ports) {

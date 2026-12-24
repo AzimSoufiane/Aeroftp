@@ -295,6 +295,9 @@ abstract class CurlDriver implements ProtocolDriver
                     && preg_match('/permission|denied|not empty|exist(s|ing)\b|refus/i', $reply) !== 1):
             case $sftp && in_array($errno, [21, 9], true) && preg_match('/no such/i', $error) === 1:
                 return $new("Introuvable sur le serveur. $detail", DriverException::NOT_FOUND);
+            // Négociation SSH interrompue : coupure, sauf si aucun algorithme commun n'existe.
+            case $sftp && $errno === 2 && preg_match('/kex|algorithm|method|match|: -(5|8|33),/i', $error) !== 1:
+                return $new("Connexion perdue pendant la négociation SSH : $detail", DriverException::NETWORK);
             // Réseau : résolution, connexion, canal de données, coupure, délai.
             case in_array($errno, [5, 6, 7, 10, 12, 13, 14, 15, 18, 28, 30, 52, 55, 56, 79, 81], true):
                 return $new(($errno === 6 ? 'Serveur introuvable' : ($errno === 7 ? 'Connexion impossible' : 'Connexion perdue'))
