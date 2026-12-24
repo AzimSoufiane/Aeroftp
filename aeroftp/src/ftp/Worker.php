@@ -64,7 +64,7 @@ final class Worker
     {
         if ($this->link === null || $this->link['site'] !== $site) {
             $this->link = null; // ferme l'ancienne avant d'ouvrir la nouvelle
-            $driver = DriverFactory::forSite($site);
+            $driver = DriverFactory::forSite($site, fn() => $this->continues());
             $this->link = ['site' => $site, 'driver' => $driver, 'engine' => new TransferEngine($driver)];
         }
         $this->link['used'] = time();

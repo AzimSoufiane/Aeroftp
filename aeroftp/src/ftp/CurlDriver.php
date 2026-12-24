@@ -21,7 +21,8 @@ abstract class CurlDriver implements ProtocolDriver
     private bool $cancelled = false;
     private ?string $localError = null;
 
-    public function __construct(protected array $site, #[\SensitiveParameter] protected string $password)
+    /** @param ?\Closure $keepGoing consulté chaque seconde pendant toute opération ; false l'interrompt */
+    public function __construct(protected array $site, #[\SensitiveParameter] protected string $password, private ?\Closure $keepGoing = null)
     {
     }
 
@@ -184,7 +185,7 @@ abstract class CurlDriver implements ProtocolDriver
         return $sent;
     }
 
-    /** Appelle $progress(0) environ chaque seconde même si rien n'arrive : on peut annuler un transfert bloqué. */
+    /** Appelle $progress(0) environ chaque seconde même si rien n'arrive : une opération bloquée reste annulable. */
     private function ticks(?callable $progress): array
     {
         return [
@@ -219,7 +220,7 @@ abstract class CurlDriver implements ProtocolDriver
         $this->serverLines = [];
         $this->cancelled = false;
         $this->localError = null;
-        $all = $opts + $this->protocolOptions() + [
+        $all = $opts + $this->protocolOptions() + $this->ticks($this->keepGoing) + [
             CURLOPT_URL => $url,
             CURLOPT_PROTOCOLS => match ($this->scheme()) {
                 'sftp' => CURLPROTO_SFTP, 'ftps' => CURLPROTO_FTPS, default => CURLPROTO_FTP,
@@ -250,7 +251,7 @@ abstract class CurlDriver implements ProtocolDriver
             throw $this->drop(new DriverException($this->localError, DriverException::LOCAL));
         }
         if ($this->cancelled) {
-            throw $this->drop(new DriverException('Transfert annulé.', DriverException::CANCELLED));
+            throw $this->drop(new DriverException('Opération interrompue.', DriverException::CANCELLED));
         }
         $errno = curl_errno($this->ch);
         if ($errno !== 0) {
