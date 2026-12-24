@@ -130,7 +130,7 @@ function serie(string $titre, array $site, string $racine, string $base, bool $s
         fseek($h, 5_000_000_000);
         fwrite($h, 'la fin');
         fclose($h);
-        chmod($f, 0644);
+        rend($f);
         egal(5_000_000_006, $p->stat("$T/enorme")['size']);
         egal("\0la fin", lit($p, "$T/enorme", 4_999_999_999));
         unlink($f);
@@ -225,8 +225,9 @@ foreach (['ftp', 'ftps', 'ftps_implicit', 'sftp'] as $proto) {
     test("mot de passe faux ($proto)", fn() => $definitive(DriverException::AUTH, site($proto, $ports[$proto], ['password' => 'faux']), '/mot de passe refusé/'));
 }
 test('fichier interdit de lecture : erreur claire et définitive, session toujours utilisable (4 protocoles)', function () use ($ports, $essai) {
-    file_put_contents("$essai[racine]/interdit", 'x'); // à root, illisible pour le compte de test
-    chmod("$essai[racine]/interdit", 0600);
+    file_put_contents("$essai[racine]/interdit", 'x');
+    rend("$essai[racine]/interdit");
+    chmod("$essai[racine]/interdit", 0);
     foreach (['ftp', 'ftps', 'ftps_implicit', 'sftp'] as $proto) {
         $p = DriverFactory::forSite(site($proto, $ports[$proto]));
         egal(1, $p->stat('/interdit')['size'], $proto);

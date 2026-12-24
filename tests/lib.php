@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 error_reporting(E_ALL);
-umask(0022); // les serveurs de test doivent pouvoir lire les fichiers créés ici
+umask(0022); // vsftpd et OpenSSH doivent pouvoir traverser les dossiers créés ici
 set_error_handler(static function (int $no, string $msg, string $file, int $line): bool {
     if (!(error_reporting() & $no)) {
         return false; // erreur masquée par « @ »
@@ -75,6 +75,12 @@ function dossier_temp(): string
         }
     });
     return $d;
+}
+
+/** Donne $f au propriétaire de son dossier. Sous Ubuntu 26.04, AppArmor interdit à ProFTPD les fichiers des autres comptes dans /tmp. */
+function rend(string $f): void
+{
+    chown($f, fileowner(dirname($f)));
 }
 
 function efface(string $p): void

@@ -155,6 +155,7 @@ async function attend(fn, quoi, max = 15000) {
     });
     await test('conflit : « ignorer » puis « garder les deux »', async () => {
         fs.writeFileSync(`${SRV}/note.txt`, 'du serveur');
+        fs.chownSync(`${SRV}/note.txt`, fs.statSync(SRV).uid, fs.statSync(SRV).gid);
         for (const [regle, etat] of [['skip', 'Ignoré'], ['rename', 'Terminé']]) {
             await page.click('#ftp-clear');
             await page.waitForFunction(() => !document.querySelector('#ftp-transfers .transfer'));

@@ -177,7 +177,7 @@ $gros = function (string $f, int $mo = 30): string {
         fwrite($h, random_bytes(1_000_000));
     }
     fclose($h);
-    chmod($f, 0644);
+    rend($f);
     return hash_file('sha256', $f);
 };
 /** Lance un envoi et un téléchargement par protocole, les 8 à la fois, et attend qu'ils soient bien avancés. */
