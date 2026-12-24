@@ -44,8 +44,8 @@ test('message clair dans l\'onglet FTP seulement, PC à PC intact', function () 
     egal([200, 200], [http($nu, 'GET', '/api/state', null, $j)[0], http($nu, 'GET', '/p/hello')[0]]);
 });
 
-if (!function_exists('posix_getuid') || !trouve('proftpd')) {
-    test('suite', fn() => throw new TestIgnore('nécessite Linux et : sudo apt install proftpd-core proftpd-mod-crypto openssh-client'));
+if (!serveurs_possibles()) {
+    test('suite', fn() => throw new TestIgnore(BESOINS));
     bilan();
 }
 certificats($d);

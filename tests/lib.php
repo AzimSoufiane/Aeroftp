@@ -97,8 +97,8 @@ function port_libre(): int
     static $verrous = [];
     for ($i = 0; $i < 200; $i++) {
         $port = random_int(20000, 29999);
-        $v = fopen(sys_get_temp_dir() . "/aeroftp-port-$port.lock", 'c');
-        if (!flock($v, LOCK_EX | LOCK_NB)) {
+        $v = @fopen(sys_get_temp_dir() . "/aeroftp-port-$port.lock", 'c'); // false : laissé par un autre compte
+        if ($v === false || !flock($v, LOCK_EX | LOCK_NB)) {
             continue;
         }
         $s = @stream_socket_server("tcp://127.0.0.1:$port");

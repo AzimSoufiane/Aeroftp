@@ -10,6 +10,14 @@ declare(strict_types=1);
 const COMPTE = 'essai';
 const MOT_DE_PASSE = 'p@ss "é" %41'; // caractères délicats : guillemets, accent, pourcent
 
+const BESOINS = 'nécessite Linux, root (sudo php tests/run.php) et les paquets proftpd-core proftpd-mod-crypto openssh-client';
+
+/** ProFTPD doit être root pour enfermer le compte de test dans son dossier (chroot). */
+function serveurs_possibles(): bool
+{
+    return function_exists('posix_getuid') && posix_getuid() === 0 && trouve('proftpd') !== null;
+}
+
 function trouve(string $nom): ?string
 {
     foreach (['/usr/sbin', '/usr/bin', '/usr/local/sbin', '/opt/homebrew/sbin'] as $d) {

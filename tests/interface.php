@@ -10,8 +10,8 @@ require __DIR__ . '/serveurs.php';
 
 echo "Navigateur\n";
 exec('node -e "require(\'playwright\')" 2>&1', $x, $code);
-if ($code !== 0 || !function_exists('posix_getuid') || !trouve('proftpd')) {
-    test('suite', fn() => throw new TestIgnore('nécessite Linux, ProFTPD, Node.js et Playwright'));
+if ($code !== 0 || !serveurs_possibles()) {
+    test('suite', fn() => throw new TestIgnore(BESOINS . ', ainsi que Node.js et Playwright'));
     bilan();
 }
 $d = dossier_temp();

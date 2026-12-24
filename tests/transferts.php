@@ -10,9 +10,9 @@ require __DIR__ . '/serveurs.php';
 
 if (($argv[1] ?? '') !== 'enfant') {
     $d = dossier_temp();
-    if (!function_exists('posix_getuid') || !trouve('proftpd')) {
+    if (!serveurs_possibles()) {
         echo "Transferts\n";
-        test('serveurs de test', fn() => throw new TestIgnore('nécessite Linux et : sudo apt install proftpd-core proftpd-mod-crypto openssh-client'));
+        test('serveurs de test', fn() => throw new TestIgnore(BESOINS));
         bilan();
     }
     certificats($d);

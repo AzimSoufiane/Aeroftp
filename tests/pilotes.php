@@ -9,9 +9,9 @@ if (($argv[1] ?? '') !== 'enfant') {
     // Processus parent : prépare les serveurs, puis relance les tests avec l'autorité de certification
     // de test dans curl.cainfo (réglage possible seulement au démarrage de PHP).
     $d = dossier_temp();
-    if (!function_exists('posix_getuid') || !trouve('proftpd')) {
+    if (!serveurs_possibles()) {
         echo "Pilotes\n";
-        test('serveurs de test', fn() => throw new TestIgnore('nécessite Linux et : sudo apt install proftpd-core proftpd-mod-crypto openssh-client'));
+        test('serveurs de test', fn() => throw new TestIgnore(BESOINS));
         bilan();
     }
     certificats($d);
